@@ -103,6 +103,12 @@ describe("web flasher", { concurrency: true }, () => {
     equal(stick.storage, before, "restored");
   });
 
+  test("a loader that needs time to start is asked again", async () => {
+    const { firehose } = await start(stock(), { deaf: 2, quiet: true, payload: 16384 });
+    assert.equal(firehose.payload, 16384);
+    assert.ok((await flasher.inspect(firehose)).table);
+  });
+
   test("a failed read is not taken for bad modem data", async () => {
     const { stick, firehose } = await start(stock());
     const { table } = await flasher.inspect(firehose);

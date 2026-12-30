@@ -6,8 +6,8 @@ export const SECTOR = 512;
 const text = (bytes) => new TextDecoder("latin1").decode(bytes);
 
 export class FakeStick {
-  constructor(storage, { payload = 1048576, running = false, loader = new Uint8Array(3000).fill(7) } = {}) {
-    Object.assign(this, { storage, payload, running, loader });
+  constructor(storage, { payload = 1048576, running = false, loader = new Uint8Array(3000).fill(7), deaf = 0, quiet = false } = {}) {
+    Object.assign(this, { storage, payload, running, loader, deaf, quiet });
     this.received = new Uint8Array(loader.length);
     this.queue = [];
     this.waiting = null;
@@ -67,6 +67,7 @@ export class FakeStick {
     } else if (command === 2) this.#ask(0);
     else if (command === 5) {
       this.running = true;
+      if (this.quiet) return;
       this.#words(6, 12, 1);
       this.#xml('<log value="Chip serial num: 1234"/>');
     }
@@ -80,6 +81,7 @@ export class FakeStick {
     const value = (name) => xml.match(new RegExp(`${name}="([^"]*)"`))?.[1];
     const [start, count] = [Number(value("start_sector")), Number(value("num_partition_sectors"))];
     const fits = (start + count) * SECTOR <= this.storage.length;
+    if (this.deaf-- > 0) return; // a loader that has only just started
     if (xml.includes("<configure")) {
       const ok = Number(value("MaxPayloadSizeToTargetInBytes")) <= this.payload;
       this.#xml('<log value="Calling handler for configure"/>');

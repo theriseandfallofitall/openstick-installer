@@ -11,9 +11,11 @@ const MAY_BE_BLANK = "fsc";
 
 export async function connect(link, loader, log) {
   await link.open();
-  await startLoader(link, loader);
+  const started = await startLoader(link, loader, log);
+  log(started ? "loader started" : "no hello from the chip: a loader is already running");
   const firehose = new Firehose(link, log);
   await firehose.configure();
+  log(`loader ready, ${firehose.payload} bytes at a time`);
   return firehose;
 }
 

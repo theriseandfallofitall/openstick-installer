@@ -47,17 +47,23 @@ export class Firehose {
 
   async configure() {
     await this.#drain(); // the loader's greeting
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // A loader that has only just started may miss the first tries, or answer several at once
+    for (let attempt = 1; attempt <= 8; attempt++) {
       await this.#command("configure", {
         MemoryName: "eMMC", Verbose: 0, AlwaysValidate: 0, MaxDigestTableSizeInBytes: 2048,
         MaxPayloadSizeToTargetInBytes: this.payload, ZLPAwareHost: 1, SkipStorageInit: 0, SkipWrite: 0,
       });
-      const answer = await this.#response(15000);
+      let answer;
+      try {
+        answer = await this.#response(3000);
+      } catch (error) {
+        if (!(error instanceof TimeoutError)) throw error;
+        this.log(`no answer to the settings, try ${attempt}`);
+        continue;
+      }
       const size = Number(answer.MaxPayloadSizeToTargetInBytes) || this.payload;
-      const smaller = size >= SECTOR && size < this.payload;
-      if (smaller) this.payload = size - (size % SECTOR);
+      if (size >= SECTOR && size < this.payload) this.payload = size - (size % SECTOR);
       if (answer.value === "ACK") return this.#drain();
-      if (!smaller) break;
     }
     throw new Error("The loader did not accept the settings. Unplug the stick and start again.");
   }
