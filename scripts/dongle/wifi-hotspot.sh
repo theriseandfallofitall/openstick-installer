@@ -38,9 +38,10 @@ fi
 
 # Reload, not restart: a restart also resets USB networking and cuts an SSH session.
 nmcli general reload conf
-ip addr flush dev wlan0
+# A missing wlan0 must not stop this: the services below pick it up at the next start
+ip addr flush dev wlan0 || true
 networkctl reload
-networkctl reconfigure wlan0
+networkctl reconfigure wlan0 || true
 # NetworkManager may already run a DNS server on 127.0.0.1, which would stop this one.
 conf=/etc/dnsmasq.d/hotspot.conf
 grep -qx 'except-interface=lo' "$conf" || echo 'except-interface=lo' >> "$conf"

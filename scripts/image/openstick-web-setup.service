@@ -6,6 +6,8 @@ After=openstick-first-boot.service NetworkManager.service ssh.service usb-gadget
 [Service]
 # Not oneshot: the setup starts and stops other services, and the start must not wait for it
 Type=exec
+# If one program runs out of memory, the rest of the setup goes on
+OOMPolicy=continue
 ExecStart=/usr/local/sbin/openstick-web-setup
 
 [Install]

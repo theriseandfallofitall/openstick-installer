@@ -69,7 +69,8 @@ printf '[connection]\nwifi.powersave=2\n' > "$POWER_CONF"
 # Skipped on a second run, so an existing Wi-Fi connection is not dropped.
 if [ "$changed" -eq 1 ]; then
     echo "[*] Turning the hotspot off..."
-    ip addr flush dev wlan0
+    # Without wlan0 the wait below ends this, and the hotspot comes back
+    ip addr flush dev wlan0 || true
     networkctl reload
 fi
 # Reload, not restart: a restart also resets USB networking and cuts an SSH session.

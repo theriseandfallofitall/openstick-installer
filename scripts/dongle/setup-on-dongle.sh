@@ -206,3 +206,5 @@ systemd-run --quiet --collect --on-active=3 --timer-property=AccuracySec=100ms s
     systemctl restart usb-gadget
     $after"
 [ -z "$problem" ] || exit 4
+# From an earlier try by openstick-web-setup
+rm -f /etc/motd.d/openstick-setup

@@ -98,7 +98,7 @@ done
 sh "$here/wifi-hotspot.sh" </dev/null
 
 echo 'user:1' | chpasswd
-rm -f /etc/ssh/openstick-own-host-keys
+rm -f /etc/ssh/openstick-own-host-keys /etc/motd.d/openstick-setup
 # Only the copy the installer made, never someone's own clone
 case "$here" in /home/*/openstick-setup) rm -rf "$here" ;; esac
 

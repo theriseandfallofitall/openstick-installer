@@ -44,8 +44,8 @@ class TestOnTheStick(dongle.ScriptCase):
                 (Path(self.tools) / name).symlink_to(shutil.which(name))
         root = self.root.as_posix()
         text = (REPO / "scripts" / "image" / "openstick-web-setup.sh").read_text(encoding="utf-8")
-        text = re.sub(r"(?<![\w.$}/])/(?=(?:etc|var|run|usr/local|dev/mmcblk0)\b)", lambda _: root + "/", text)
-        left = re.search(r"(?<![\w.])/(etc|var|run|usr/local|dev/mmcblk0)\b", text.replace(root, "FAKE"))
+        text = re.sub(r"(?<![\w.$}/])/(?=(?:etc|var|run|sys|usr/local|dev/mmcblk0)\b)", lambda _: root + "/", text)
+        left = re.search(r"(?<![\w.])/(etc|var|run|sys|usr/local|dev/mmcblk0)\b", text.replace(root, "FAKE"))
         self.assertIsNone(left, "a system path was not rewritten")
         self._write(self.work / "web-setup", text)
         state = self.state.as_posix()
@@ -53,6 +53,9 @@ class TestOnTheStick(dongle.ScriptCase):
                  f'#!/bin/sh\necho "$@" >> {state}/runs\ncat > {state}/got\n'
                  f'echo "[-] Wi-Fi was not joined." > {root}/var/log/openstick-screen.log\nexit "$CODE"\n')
         self.stub("sync", ":")
+        self.put("sys/class/net/usb0")
+        # wlan0 appears after three seconds of waiting
+        self.stub("sleep", f'echo >> {state}/slept; [ "$(wc -l < {state}/slept)" -lt 3 ] || : > {root}/sys/class/net/wlan0')
         self.env["CODE"] = "0"
         self.disk = self.root / "dev" / "mmcblk0"
         self.answers(CASES[0]["lines"].encode())
@@ -92,6 +95,11 @@ class TestOnTheStick(dongle.ScriptCase):
             done = self.script("web-setup")
             self.assertEqual((done.returncode, done.output), (0, ""))
         self.assertEqual(self.runs(), [])
+
+    def test_it_waits_for_the_network_devices(self):
+        self.assertEqual(self.script("web-setup").returncode, 0)
+        self.assertEqual(len(self.calls("sleep")), 3)
+        self.assertEqual(self.calls("systemctl"), [["is-system-running", "--wait"]])
 
     def test_a_failure_is_told_at_the_next_login(self):
         self.assertEqual(self.script("web-setup", CODE="4").returncode, 1)

@@ -53,6 +53,14 @@ fi
 echo "$((count + 1))" > "$tries"
 sync
 
+# The setup expects a stick that has finished starting. Wi-Fi loads its firmware first.
+timeout 180 systemctl is-system-running --wait >/dev/null 2>&1 || true
+waited=0
+until { [ -e /sys/class/net/wlan0 ] && [ -e /sys/class/net/usb0 ]; } || [ "$waited" -ge 90 ]; do
+    waited=$((waited + 1))
+    sleep 1
+done
+
 rm -f "$note"
 code=0
 sh "$scripts/detached.sh" setup-on-dongle.sh --answers "$now" < "$answers" || code=$?

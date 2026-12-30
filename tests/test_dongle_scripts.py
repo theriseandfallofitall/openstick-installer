@@ -510,6 +510,13 @@ End-Date: 2026-01-01  10:01:00
         self.assertIn(["connection", "delete", "u2"], self.calls("nmcli"))
         self.assertNotIn(["connection", "delete", "u1"], self.calls("nmcli"))
 
+    def test_the_hotspot_comes_back_without_wlan0(self):
+        for name in ("ip", "networkctl"):
+            self.stub(name, 'case "$*" in *wlan0*) exit 1 ;; esac')
+        done = self.script("wifi-hotspot.sh")
+        self.assertEqual(done.returncode, 0, done.output)
+        self.assertIn(["enable", "--now", "hostapd.service", "dnsmasq-hotspot.service"], self.calls("systemctl"))
+
     def test_removes_only_our_desktop_look(self):
         self.put("etc/X11/icewm/theme", "# openstick-desktop\n")
         self.put("etc/X11/icewm/menu", "prog mine ! mine\n")
