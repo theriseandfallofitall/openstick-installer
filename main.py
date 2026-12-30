@@ -369,6 +369,7 @@ def handle_linux_install(
     backup_dir: Optional[Path] = None,
     custom_image_path: Optional[str] = None,
     setup_answers: Optional[dongle_setup.SetupAnswers] = None,
+    fast: bool = False,
 ) -> bool:
     """Download general-purpose Linux image (or prepare custom image), inject calibration, and flash via EDL."""
     print("\n" + "=" * 65)
@@ -513,6 +514,7 @@ def handle_linux_install(
         loader=loader,
         dry_run=dry_run,
         device_sectors=device_sectors,
+        fast=fast,
     )
 
     if flash_ok:
@@ -555,9 +557,23 @@ def handle_linux_install(
     return False
 
 
+def ask_fast_flash() -> bool:
+    print("\nFast flash? It skips empty space, so there is much less to write.")
+    print("What was on the stick before can then still be recovered from it, so say no if you are")
+    print("selling it or giving it away.")
+    try:
+        return input("Fast flash? [y/N]: ").strip().lower().startswith("y")
+    except EOFError:
+        return False
+    except KeyboardInterrupt:
+        print("\nAborted. Nothing was changed.")
+        sys.exit(1)
+
+
 def handle_stock_recovery(
     device: DeviceModel,
     dry_run: bool = False,
+    fast: bool = False,
 ) -> bool:
     """Restore stock factory firmware from backups/ via EDL."""
     print("\n" + "=" * 65)
@@ -617,6 +633,7 @@ def handle_stock_recovery(
         inject_calibration=False,
         loader=loader,
         dry_run=dry_run,
+        fast=fast,
     )
 
     if flash_ok:
@@ -770,6 +787,7 @@ def main():
     parser.add_argument("--custom-image", type=str, help="Path to custom raw eMMC image (.bin, .img) or zip package to flash")
     parser.add_argument("--sanitize-image", type=str, help="Zero out unique partitions from a full_emmc.bin image")
     parser.add_argument("--create-release", action="store_true", help="Dump raw eMMC, sanitize, and package new release zip")
+    parser.add_argument("--fast-flash", action="store_true", help="Skip empty space when flashing. Old data in it can still be recovered")
     parser.add_argument("--setup", action="store_true", help="Set up Wi-Fi, desktop and USB drive on a dongle already running Linux")
     parser.add_argument("--reset", action="store_true", help="Undo --setup: remove desktop, USB drive and Wi-Fi, without reflashing")
     parser.add_argument("--find", action="store_true", help="Scan network to find connected OpenStick running Linux")
@@ -849,6 +867,9 @@ def main():
 
     # Step 3: every other question, so the backup and flash can run unattended
     action = show_action_menu(device)
+    fast = args.fast_flash
+    if action in ("linux", "stock") and not fast and not args.dry_run and sys.stdin.isatty():
+        fast = ask_fast_flash()
     setup_answers = None
     # The setup scripts have only been tried on this board
     if action == "linux" and device.id == "ufi003":
@@ -892,11 +913,12 @@ def main():
             backup_dir=backup_dir,
             custom_image_path=args.custom_image,
             setup_answers=setup_answers,
+            fast=fast,
         )
         if not installed:
             sys.exit(1)
     elif action == "stock":
-        if not handle_stock_recovery(device, dry_run=args.dry_run):
+        if not handle_stock_recovery(device, dry_run=args.dry_run, fast=fast):
             sys.exit(1)
     else:
         print("\n[+] Exiting installer. Your backups and calibration files are saved.")

@@ -204,6 +204,29 @@ install finishing after the connection was cut, a second run being refused meanw
 TODO-VERIFY: a Linux PC or a Mac; using the dongle for the PC's internet; signing in to
 Tailscale; the new machine id; the hotspot coming back after a failed join.
 
+### Fast or full flash
+
+For both the Linux install and the stock restore the installer asks whether to do a fast flash.
+The default is a full one. `--fast-flash` chooses fast without asking.
+
+| | Full | Fast |
+|---|---|---|
+| Written, stock restore | 3909 MB | 784 MB (one real backup) |
+| Written, Linux install | 3909 MB | 1587 MB (image with desktop) |
+| Checked afterwards | the start and end of each partition | every written sector |
+| Old data on the stick | overwritten | **can still be recovered** from the skipped space |
+
+**Use a full flash before you sell or give away a stick.** After a fast one, old files, such as
+saved Wi-Fi passwords, can remain in the space that was skipped.
+
+A fast flash skips only space that the file system marks as free and that is empty in the image,
+and only in `system`, `cache`, `userdata` and `rootfs`. Everything else, such as the boot chain,
+modem and calibration, is written in full. If a check fails, the stick is not restarted and stays in
+EDL mode, so you can flash again.
+
+**TODO-VERIFY: a fast flash has not been run on a real stick yet, so how much time it saves is
+not known.**
+
 ### Recovery
 
 - **Restore factory:** re-enter EDL and use the installer's *Restore Stock Backup* with the

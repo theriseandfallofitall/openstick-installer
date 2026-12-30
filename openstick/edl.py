@@ -1,8 +1,8 @@
 """Qualcomm EDL (Emergency Download / 9008 mode) and raw eMMC image engine."""
 
 import contextlib
-import os
 import json
+import os
 import re
 import shutil
 import struct
@@ -14,6 +14,8 @@ import time
 import zlib
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+
+from openstick import edl_fast_helper, fast_flash
 
 QUALCOMM_VID = 0x05C6
 QUALCOMM_EDL_PID = 0x9008
@@ -367,8 +369,25 @@ def _mm_ss(seconds: float) -> str:
     return f"{mins:02d}:{secs:02d}"
 
 
-def run_edl_command(args: List[str], loader: Optional[Path] = None, dry_run: bool = False, timeout: int = 1800) -> bool:
-    """Execute an arbitrary edl command with loader, eMMC memory flag, and PYTHONPATH configured."""
+def find_fast_flash_helper() -> Optional[List[str]]:
+    """The command for a fast flash. It needs bkerler/edl in the edl/ folder, not just on PATH."""
+    if not (Path(__file__).resolve().parent.parent / "edl" / "edl.py").is_file():
+        return None
+    return [sys.executable, str(Path(__file__).resolve().parent / "edl_fast_helper.py")]
+
+
+def run_edl_command(
+    args: List[str],
+    loader: Optional[Path] = None,
+    dry_run: bool = False,
+    timeout: int = 1800,
+    runner: Optional[List[str]] = None,
+    must_say: Optional[str] = None,
+) -> bool:
+    """Execute an arbitrary edl command with loader, eMMC memory flag, and PYTHONPATH configured.
+
+    runner replaces the edl command itself. must_say is text without which it counts as failed.
+    """
     if dry_run:
         print(f"[DRY-RUN] Simulating EDL command: edl {' '.join(args)}")
         return True
@@ -376,7 +395,7 @@ def run_edl_command(args: List[str], loader: Optional[Path] = None, dry_run: boo
     if not check_edl_usb_permissions():
         return False
 
-    edl_cmd = find_edl_runner()
+    edl_cmd = runner or find_edl_runner()
     if not edl_cmd:
         print("[-] EDL tool (bkerler/edl) not found.", file=sys.stderr)
         return False
@@ -541,7 +560,8 @@ def run_edl_command(args: List[str], loader: Optional[Path] = None, dry_run: boo
         "Connection detected, quiting",
         "Error on sahara handshake",
     ]
-    if res.returncode == 0 and not any(m in combined_out for m in fatal_markers):
+    said_it = not must_say or must_say in combined_out
+    if res.returncode == 0 and said_it and not any(m in combined_out for m in fatal_markers):
         for line in (res.stdout or "").splitlines():
             stripped = line.strip()
             if stripped.startswith("Wrote ") or stripped.startswith("Saved "):
@@ -1522,6 +1542,21 @@ def verify_flashed_image(image_path: Path, loader: Optional[Path] = None, sample
     return True
 
 
+def _flash_fast(image_path: Path, helper: List[str], loader: Optional[Path]) -> bool:
+    """Write and read back only the parts of an image that hold something."""
+    regions, names = fast_flash.regions_to_write(image_path, parse_gpt_from_raw_image(image_path))
+    size = sum(count for _, count in regions) * SECTOR_SIZE
+    print(f"\n[*] Fast flash: {size / 1e6:.0f} of {image_path.stat().st_size / 1e6:.0f} MB, then checking all of it...")
+    print(f"    Empty space left as it is in: {', '.join(names) or 'nothing'}")
+    with tempfile.TemporaryDirectory() as tmp:
+        plan = Path(tmp) / "plan.json"
+        plan.write_text(json.dumps({"image": str(image_path.resolve()), "regions": regions}), encoding="utf-8")
+        if not run_edl_command(["wf", str(plan)], loader=loader, timeout=2400, runner=helper, must_say=edl_fast_helper.DONE):
+            return False
+    print("[+] Every written sector was read back and matches the image.")
+    return True
+
+
 def flash_raw_emmc_via_edl(
     image_path: Path,
     calibration_dir: Optional[Path] = None,
@@ -1529,6 +1564,7 @@ def flash_raw_emmc_via_edl(
     loader: Optional[Path] = None,
     dry_run: bool = False,
     device_sectors: Optional[int] = None,
+    fast: bool = False,
 ) -> bool:
     """
     Flash a raw eMMC image via EDL mode:
@@ -1537,6 +1573,7 @@ def flash_raw_emmc_via_edl(
     3. Runs 'edl wf <image_path> --memory=eMMC'.
     4. Verifies the write by reading back the GPT and partition edges.
     5. Runs 'edl reset' to reboot stick.
+    With fast, steps 3 and 4 leave out empty file system space and check every written sector.
     """
     if not image_path.exists() and not dry_run:
         print(f"[-] Image file not found: {image_path}", file=sys.stderr)
@@ -1588,6 +1625,17 @@ def flash_raw_emmc_via_edl(
                     return False
             except Exception as e:
                 print(f"[!] Warning: Could not verify target image GPT: {e}", file=sys.stderr)
+
+    helper = find_fast_flash_helper() if fast and not dry_run else None
+    if fast and not dry_run and not helper:
+        print("[!] A fast flash needs bkerler/edl in the edl/ folder, so this is a full flash.")
+    if helper:
+        if not _flash_fast(image_path, helper, loader):
+            print("[-] The fast flash failed. The stick is still in EDL mode: try again, or use a full flash.", file=sys.stderr)
+            return False
+        print("[*] Flashing complete. Rebooting device (edl reset)...")
+        run_edl_command(["reset"], loader=loader)
+        return True
 
     print(f"\n[*] Flashing raw eMMC image to stick: {image_path.name}...")
     flash_ok = run_edl_command(["wf", str(image_path)], loader=loader, dry_run=dry_run, timeout=2400)

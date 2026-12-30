@@ -37,7 +37,7 @@ Many white 4G LTE USB dongles share identical casing, MSM8916 Snapdragon 410 SoC
 - **Full eMMC Clone**: Dumps a complete 1:1 raw eMMC image (`full_emmc.bin`) into `backups/` for 100% brick-proof local recovery.
 - **Dedicated `calibration/` Folder**: Automatically extracts your stick's unique cellular IMEI and radio calibration partitions (`modemst1`, `modemst2`, `fsg`, `fsc`, `persist`, `sec`) into the top-level `calibration/` directory. Also accepts user-provided partition dumps (`.bin` or `.img`).
 - **Instant In-Place Calibration Injection (< 0.1s)**: Reads GPT offsets directly from the downloaded universal Linux image and writes your unique calibration data directly into the raw image on disk without slow multi-gigabyte file duplication.
-- **Single-Step EDL Flashing**: Flashes the complete personalized system via `edl wf` and reboots the device with `edl reset`.
+- **Single-Step EDL Flashing**: Flashes the complete personalized system via `edl wf` and reboots the device with `edl reset`. A [fast flash](docs/ufi003/README.md#fast-or-full-flash) that skips empty space is optional.
 - **Automatic Network Discovery**: Automatically scans USB Ethernet and Wi-Fi to confirm Debian has booted and displays SSH login details.
 
 ---
@@ -100,7 +100,7 @@ flowchart TD
     G --> I
     I -->|"[1-5] Official Boards"| J["Download image from GitHub Releases\n(UFI003: local dist/ package)"]
     I -->|"[6] Custom image"| K["Prompt user for custom image path\n(.bin, .img, or .zip)"]
-    J --> L["Inject calibration/*.bin into raw image in-place\nFlash with 'edl wf' & reboot ('edl reset')"]
+    J --> L["Inject calibration/*.bin into raw image in-place\nFlash (full or fast) & reboot ('edl reset')"]
     K --> L
     L --> M["Stick boots into Debian Linux!\nAuto-detects IP: ssh user@192.168.5.1 (Password: 1)"]
     M --> S["UFI003: the chosen setup runs unattended"]
@@ -129,6 +129,8 @@ openstick-installer/
 │   ├── devices.py           # Supported device definitions
 │   ├── dongle_setup.py      # Starts the optional on-dongle setup
 │   ├── edl.py               # Qualcomm 9008 runner, GPT parser, sanitizer & flasher
+│   ├── edl_fast_helper.py   # Fast flash: writes and checks many parts in one EDL session
+│   ├── fast_flash.py        # Fast flash: finds the empty space to skip
 │   ├── network.py           # Post-flash network & SSH discovery
 │   ├── releases.py          # GitHub Releases downloader
 │   └── ui.py                # User interface and prompts
