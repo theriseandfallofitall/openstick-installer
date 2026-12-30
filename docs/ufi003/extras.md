@@ -56,4 +56,4 @@ the setup downloads nothing for them. It needs Linux; the GitHub workflow *Build
 (`.github/workflows/ufi003-image.yml`) runs it and adds the image to a pre-release. Put its
 `openstick-ufi003-linux.zip` in `dist/` to flash it. `--reset` keeps packages that came with the image.
 
-**TODO-VERIFY: an image built this way has not been flashed yet.**
+An image built this way has been flashed and set up on a real dongle.
