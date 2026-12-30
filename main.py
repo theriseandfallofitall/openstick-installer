@@ -430,17 +430,17 @@ def handle_linux_install(
             print("[-] Failed to prepare custom raw image for flashing.", file=sys.stderr)
             return False
     else:
-        # Fetch latest release from GitHub (with fallback to local dist/ package if present)
+        # Release image from the fork, then upstream (with fallback to local dist/ package if present)
         local_dist_zip = PROJECT_ROOT / "dist" / f"openstick-{device.id}-linux.zip"
         extracted_dir: Optional[Path] = None
 
         if not dry_run:
-            print(f"[*] Fetching latest firmware releases from GitHub ({releases.DEFAULT_GITHUB_REPO})...")
-            release = releases.get_latest_release()
-            release_tag = release.get("tag_name", "latest") if release else None
-            if release_tag:
-                print(f"[+] Found release: '{release_tag}'")
-            asset = releases.find_matching_asset(release, device.id, mode="linux") if release else None
+            found = releases.find_release_image(device.id, mode="linux")
+            release_tag, asset = None, None
+            if found:
+                repo, release, asset = found
+                release_tag = release.get("tag_name", "latest")
+                print(f"[+] Image from github.com/{repo}, release '{release_tag}'")
 
             if asset and release_tag:
                 ok, extracted_dir = releases.download_and_extract_asset(
@@ -460,18 +460,22 @@ def handle_linux_install(
                     print("[-] Failed extracting local Linux release package.", file=sys.stderr)
                     return False
             else:
-                if not release:
-                    print("[-] Could not reach GitHub Releases API or no published releases found.", file=sys.stderr)
+                print(f"[-] No Linux image for board '{device.id}' in the releases of", file=sys.stderr)
+                print(f"    {' or '.join(releases.IMAGE_REPOS)},", file=sys.stderr)
+                print("    or GitHub could not be reached.", file=sys.stderr)
+                print(
+                    f"    Expected asset name like: openstick-{device.id}-linux.zip or openstick-{device.id}-debian.zip",
+                    file=sys.stderr,
+                )
+                if device.id == "ufi003":
+                    print("    To build it yourself: python scripts/build_ufi003_image.py", file=sys.stderr)
                 else:
-                    print(f"[-] No matching Linux image found in release '{release_tag}' for board '{device.id}'.", file=sys.stderr)
-                    print(
-                        f"    Expected asset name like: openstick-{device.id}-linux.zip or openstick-{device.id}-debian.zip",
-                        file=sys.stderr,
-                    )
+                    print(f"    A package you trust can go in dist/openstick-{device.id}-linux.zip", file=sys.stderr)
                 return False
         else:
-            print(f"[DRY-RUN] Simulating GitHub Releases fetch ({releases.DEFAULT_GITHUB_REPO})...")
-            release_tag = "v0.1.0"
+            print(f"[DRY-RUN] Simulating GitHub Releases fetch ({', then '.join(releases.IMAGE_REPOS)})...")
+            # Its own cache folder: a real release tag must never pick up the fake image
+            release_tag = "dry-run"
             print(f"[+] Found release: '{release_tag}'")
             asset = {"name": f"openstick-{device.id}-linux.zip", "browser_download_url": "mock://", "size": 150000000}
             ok, extracted_dir = releases.download_and_extract_asset(

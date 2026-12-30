@@ -1,6 +1,54 @@
 # OpenStick Installer
 
-Cross-platform, minimal-action installation and flashing tool for the OpenStick community to turn Qualcomm Snapdragon 410 (MSM8916) Android USB dongles into Debian Linux devices using 1:1 raw eMMC images and Qualcomm Emergency Download (9008 EDL) mode.
+This tool turns a cheap 4G USB stick into a small Linux (Debian) computer. It works with sticks built on the Qualcomm Snapdragon 410 (MSM8916) chip.
+
+These sticks are sold cheaply in southern Africa.
+
+> [!WARNING]
+> Flashing can break a stick for good. Make a backup first and keep it safe, on more than your computer if you can. It holds your stick's IMEI and radio data. Read the [disclaimer](#%EF%B8%8F-disclaimer--warning).
+
+---
+
+## Quick Start
+
+There are two ways. Check your board in [Supported Models](#supported-models) first.
+
+### In your browser
+
+Open **<https://theriseandfallofitall.github.io/openstick-installer/>** in Chrome or Edge on a computer.
+
+- For UFI003 sticks only.
+- **Not tested on a real stick yet.**
+
+### With the installer
+
+This runs on Windows, macOS or Linux. You need [Python 3](https://www.python.org/downloads/). On Windows, tick **Add Python to PATH** when you install it.
+
+1. Download [the installer ZIP](https://github.com/theriseandfallofitall/openstick-installer/archive/HEAD.zip).
+2. Unzip it.
+3. Start it:
+   - **Windows:** double-click `run.bat`
+   - **macOS:** double-click `run.command`
+   - **Linux:** run `./run.sh` in a terminal
+4. Follow the questions. Say yes to the backup.
+5. Keep the `backups/` folder somewhere safe.
+
+The first start installs what it needs by itself. It needs an internet connection.
+
+If you use Git, you can clone instead:
+
+```bash
+git clone https://github.com/theriseandfallofitall/openstick-installer.git
+cd openstick-installer
+```
+
+> [!NOTE]
+> **Windows Users (EDL USB Driver)**: If Windows attaches a default serial COM port driver to the stick in Qualcomm 9008 EDL mode, Python's `libusb` will throw `NotImplementedError: Operation not supported`. To fix this, bind the generic **WinUSB** (or **libusb-win32**) driver with [Zadig](https://zadig.akeo.ie/):
+> 1. Download and run **Zadig** as Administrator.
+> 2. Go to **Options** -> check **List All Devices**.
+> 3. Select **QUSB_BULK** or **Qualcomm HS-USB QDLoader 9008** (`VID: 05C6, PID: 9008`).
+> 4. Choose **WinUSB** (or **libusb-win32**) and click **Replace Driver**.
+> 5. Unplug and replug the stick, then re-run `run.bat`.
 
 ---
 
@@ -18,7 +66,7 @@ Cross-platform, minimal-action installation and flashing tool for the OpenStick 
 - **HMUF02** (`HMUF02` / `HMUF02-V05` / `zbx002` / `UF05`) — Qualcomm MSM8916 4G LTE Wi-Fi USB Modem Dongle
 - **HM-MIFIB** (`HM-MIFIB` / `MF800`) — Qualcomm MSM8916 4G LTE Mobile Wi-Fi Router with Battery & 128×128 LCD
 - **JZ08V51** (`JZ08V51` / `JZ08`) — Qualcomm MSM8916 4G LTE Mobile Wi-Fi Router with Battery & 128×128 ST7735S LCD (no image is published in the releases yet)
-- **UFI003** (`UFI003_MB_V01` / `UFI003_MB_V02`) — Qualcomm MSM8916 4G LTE Wi-Fi USB Modem Dongle (image is built locally, see [UFI003](#ufi003-local-image) and its [photos](docs/ufi003/README.md))
+- **UFI003** (`UFI003_MB_V01` / `UFI003_MB_V02`) — Qualcomm MSM8916 4G LTE Wi-Fi USB Modem Dongle (see [UFI003](#ufi003-local-image) and its [photos](docs/ufi003/README.md))
 
 ### Device Identification: UZ801 vs. HMUF02-V05 (`zbx002`)
 
@@ -58,42 +106,6 @@ The script authors and contributors assume **no responsibility or liability** fo
 
 ---
 
-## Quick Start (Double-Click Execution)
-
-### Option 1: Download Pre-Packaged ZIP (Recommended — No Git Needed)
-
-*This ZIP is the original project's: it has no UFI003 support, dongle setup or fast flash. For those, use Option 2.*
-
-1. Download [**openstick-installer.zip**](https://github.com/Basistiy/openstick-installer/releases/latest/download/openstick-installer.zip) from the [Latest Release](https://github.com/Basistiy/openstick-installer/releases/latest).
-2. Extract the downloaded `.zip` folder.
-3. Launch the installer for your operating system:
-   - **Windows**: Double-click `run.bat`
-   - **macOS**: Double-click `run.command`
-   - **Linux**: Double-click `run.sh` (or `./run.sh` in terminal)
-
-*Note: You do not need to manually create Python virtual environments or install pip packages; the installer bootstraps `.venv` and all dependencies on first launch.*
-
-> [!NOTE]
-> **Windows Users (EDL USB Driver)**: If Windows attaches a default serial COM port driver to the stick in Qualcomm 9008 EDL mode, Python's `libusb` will throw `NotImplementedError: Operation not supported`. To fix this, bind the generic **WinUSB** (or **libusb-win32**) driver with [Zadig](https://zadig.akeo.ie/):
-> 1. Download and run **Zadig** as Administrator.
-> 2. Go to **Options** -> check **List All Devices**.
-> 3. Select **QUSB_BULK** or **Qualcomm HS-USB QDLoader 9008** (`VID: 05C6, PID: 9008`).
-> 4. Choose **WinUSB** (or **libusb-win32**) and click **Replace Driver**.
-> 5. Unplug and replug the stick, then re-run `run.bat`.
-
----
-
-### Option 2: Clone via Git
-
-```bash
-git clone https://github.com/theriseandfallofitall/openstick-installer.git
-cd openstick-installer
-```
-
-Launch the installer using `run.bat` (Windows), `run.command` (macOS), or `./run.sh` (Linux).
-
----
-
 ## Flashing Process
 
 ```mermaid
@@ -108,7 +120,7 @@ flowchart TD
     D -->|"Skip"| G["Use existing calibration/*.bin"]
     F --> I{"Board Type?"}
     G --> I
-    I -->|"[1-5] Official Boards"| J["Download image from GitHub Releases\n(UFI003 and JZ08V51: local dist/ package)"]
+    I -->|"[1-5] Official Boards"| J["Download image from GitHub Releases\n(this fork first, then the original project)\nNone found: local dist/ package"]
     I -->|"[6] Custom image"| K["Prompt user for custom image path\n(.bin, .img, or .zip)"]
     J --> L["Inject calibration/*.bin into raw image in-place\nFlash (full or fast) & reboot ('edl reset')"]
     K --> L
@@ -256,7 +268,7 @@ If an EDL operation is interrupted or immediately after a full dump completes, t
 
 ## UFI003 Local Image
 
-The installer cannot download a UFI003 image. Build it once, before plugging in the stick, from a git clone (the original project's release ZIP does not include the build script):
+The installer looks for a UFI003 image in this fork's [releases](https://github.com/theriseandfallofitall/openstick-installer/releases) and downloads it. If it finds none, or cannot reach GitHub, it uses `dist/openstick-ufi003-linux.zip`. To build that file yourself, before plugging in the stick:
 
 ```bash
 python scripts/build_ufi003_image.py   # writes dist/openstick-ufi003-linux.zip

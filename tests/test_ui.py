@@ -86,7 +86,7 @@ class TestUI(unittest.TestCase):
         with patch("sys.stdout", captured):
             show_other_board_message()
         output = captured.getvalue()
-        self.assertIn("https://github.com/Basistiy/openstick-installer/issues", output)
+        self.assertIn("https://github.com/theriseandfallofitall/openstick-installer/issues", output)
         self.assertIn("BOARD SUPPORT REQUEST", output)
         self.assertIn("UZ801, HMUF02, HMMIFIB, JZ08V51 and UFI003", output)
 

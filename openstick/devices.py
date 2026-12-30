@@ -102,7 +102,7 @@ DEVICES: Dict[str, DeviceModel] = {
         storage="4GB eMMC",
         notes=[
             "Silkscreen: 'UFI003_MB_V02'. Do not flash a UZ801 or HMUF02 image on this board.",
-            "Image: built locally with 'python scripts/build_ufi003_image.py' (writes dist/openstick-ufi003-linux.zip).",
+            "Image: downloaded from this fork's releases, or built with 'python scripts/build_ufi003_image.py'.",
             "EDL mode: Hold the button next to the SIM slot while plugging into USB.",
             "Critical calibration partitions: modemst1, modemst2, fsg, fsc, persist, sec (contain unique IMEI and RF calibration).",
         ],

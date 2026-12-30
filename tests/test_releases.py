@@ -1,8 +1,13 @@
 """Tests for GitHub Releases querying and asset downloading."""
 
+import contextlib
+import io
+import json
 import shutil
+import ssl
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
@@ -13,7 +18,113 @@ from openstick.releases import (
     download_and_extract_asset,
     extract_local_release_zip,
 )
+from openstick import releases
 from openstick.edl import create_synthetic_raw_image
+
+
+def release(tag, *names, **extra):
+    return {"tag_name": tag, "assets": [{"name": n, "browser_download_url": "mock://"} for n in names], **extra}
+
+
+@contextlib.contextmanager
+def github(by_repo):
+    """Fake the releases API. A repo not listed answers HTTP 404."""
+    def urlopen(req, timeout=None, context=None):
+        for repo, data in by_repo.items():
+            if f"/repos/{repo}/releases" in req.full_url:
+                return io.BytesIO(json.dumps(data).encode())
+        raise urllib.error.HTTPError(req.full_url, 404, "Not Found", None, None)
+
+    with patch("urllib.request.urlopen", urlopen), contextlib.redirect_stdout(io.StringIO()), \
+            contextlib.redirect_stderr(io.StringIO()):
+        yield
+
+
+class TestImageSearch(unittest.TestCase):
+    def found(self, board, by_repo):
+        with github(by_repo):
+            result = releases.find_release_image(board)
+        return result and (result[0], result[1]["tag_name"])
+
+    def test_fork_preferred(self):
+        image = "openstick-ufi003-linux.zip"
+        self.assertEqual(self.found("ufi003", {
+            releases.FORK_REPO: [release("ufi003-image-2", image, prerelease=True)],
+            releases.UPSTREAM_REPO: [release("v9", image)],
+        }), (releases.FORK_REPO, "ufi003-image-2"))
+
+    def test_falls_back_to_upstream(self):
+        self.assertEqual(self.found("hmuf02", {
+            releases.FORK_REPO: [release("ufi003-image-2", "openstick-ufi003-linux.zip")],
+            releases.UPSTREAM_REPO: [release("v0.0.7", "openstick-hmuf02-linux.zip")],
+        }), (releases.UPSTREAM_REPO, "v0.0.7"))
+
+    def test_older_release_is_searched_and_drafts_are_not(self):
+        image = "openstick-ufi003-linux.zip"
+        self.assertEqual(self.found("ufi003", {releases.FORK_REPO: [
+            release("draft", image, draft=True),
+            release("v1.0.0", "openstick-installer.zip"),
+            release("ufi003-image-1", image),
+        ]}), (releases.FORK_REPO, "ufi003-image-1"))
+
+    def test_bad_uz801_tags_are_skipped(self):
+        image = "openstick-uz801-linux.zip"
+        bad = [release(f"v0.0.{n}", image) for n in range(5, 0, -1)]
+        self.assertIsNone(self.found("uz801", {releases.UPSTREAM_REPO: bad}))
+        self.assertIsNone(self.found("uz801-v3", {releases.UPSTREAM_REPO: bad}))
+        self.assertEqual(self.found("uz801", {releases.UPSTREAM_REPO: bad + [release("v0.0.6", image)]}),
+                         (releases.UPSTREAM_REPO, "v0.0.6"))
+
+    def test_unreachable_fork_falls_back(self):
+        self.assertEqual(self.found("hmuf02", {
+            releases.UPSTREAM_REPO: [release("v0.0.7", "openstick-hmuf02-linux.zip")],
+        }), (releases.UPSTREAM_REPO, "v0.0.7"))
+
+    def test_neither_has_an_image(self):
+        self.assertIsNone(self.found("jz08v51", {releases.FORK_REPO: [], releases.UPSTREAM_REPO: []}))
+
+
+class TestCertificateFailure(unittest.TestCase):
+    """Without a verified certificate, only a download with a digest to check may go ahead."""
+
+    def setUp(self):
+        self.test_dir = Path(tempfile.mkdtemp())
+        self.unverified = []
+
+    def tearDown(self):
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def urlopen(self, req, timeout=None, context=None):
+        if context is None:
+            raise urllib.error.URLError("[SSL: CERTIFICATE_VERIFY_FAILED]")
+        self.assertEqual(context.verify_mode, ssl.CERT_NONE)
+        self.unverified.append(req.full_url)
+        response = io.BytesIO(b"not the expected file")
+        response.headers = {}
+        return response
+
+    def download(self, **asset):
+        asset = {"name": "openstick-ufi003-linux.zip", "browser_download_url": "https://example.invalid/a", **asset}
+        with patch("urllib.request.urlopen", self.urlopen), \
+                patch.object(releases, "_SYSTEM_CA_BUNDLE", str(self.test_dir / "none")), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return download_and_extract_asset(asset, "tag", self.test_dir)
+
+    def test_no_digest_is_refused(self):
+        self.assertEqual(self.download(), (False, None))
+        self.assertEqual(self.unverified, [])
+
+    def test_wrong_digest_is_refused(self):
+        self.assertEqual(self.download(digest="sha256:" + "0" * 64), (False, None))
+        self.assertEqual(len(self.unverified), 1)
+        self.assertEqual(list(self.test_dir.rglob("*.zip")), [])
+
+    def test_release_list_is_never_read_unverified(self):
+        with patch("urllib.request.urlopen", self.urlopen), \
+                patch.object(releases, "_SYSTEM_CA_BUNDLE", str(self.test_dir / "none")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertIsNone(releases.get_latest_release())
+        self.assertEqual(self.unverified, [])
 
 
 class TestReleases(unittest.TestCase):

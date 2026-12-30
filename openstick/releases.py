@@ -14,30 +14,51 @@ from typing import Dict, List, Optional, Tuple
 
 from openstick import style
 
-DEFAULT_GITHUB_REPO = "Basistiy/openstick-installer"
+FORK_REPO = "theriseandfallofitall/openstick-installer"
+UPSTREAM_REPO = "Basistiy/openstick-installer"
+IMAGE_REPOS = (FORK_REPO, UPSTREAM_REPO)  # searched in this order
+DEFAULT_GITHUB_REPO = FORK_REPO
+
+# Upstream's UZ801 images in these releases are corrupt or oversized
+BAD_UZ801_TAGS = ("v0.0.1", "v0.0.2", "v0.0.3", "v0.0.4", "v0.0.5")
+
+_SYSTEM_CA_BUNDLE = "/etc/ssl/cert.pem"  # present on macOS, where Python may not use it
 
 
-def _urlopen_with_cert_fallback(req: urllib.request.Request, timeout: int = 30):
+def _urlopen_with_cert_fallback(req: urllib.request.Request, timeout: int = 30, allow_unverified: bool = False):
     """
     Open URL with standard SSL verification first.
     If local certificate verification fails (common on bare macOS Python installations),
-    fall back to unverified SSL context since downloads are verified by SHA-256 digests.
+    retry with the system's certificate bundle. Only with allow_unverified, for a download
+    that is then checked against a SHA-256 digest, fall back to an unverified connection.
     """
     try:
         return urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.URLError as e:
-        if "CERTIFICATE_VERIFY_FAILED" in str(e):
-            ctx = ssl._create_unverified_context()
-            return urllib.request.urlopen(req, timeout=timeout, context=ctx)
-        raise
+        if "CERTIFICATE_VERIFY_FAILED" not in str(e):
+            raise
+        if os.path.isfile(_SYSTEM_CA_BUNDLE):
+            try:
+                ctx = ssl.create_default_context(cafile=_SYSTEM_CA_BUNDLE)
+                return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+            except (urllib.error.URLError, ssl.SSLError):
+                pass
+        if not allow_unverified:
+            raise
+        return urllib.request.urlopen(req, timeout=timeout, context=ssl._create_unverified_context())
 
 
-def get_latest_release(repo: str = DEFAULT_GITHUB_REPO) -> Optional[Dict]:
+def get_latest_release(
+    repo: str = DEFAULT_GITHUB_REPO,
+    device_id: Optional[str] = None,
+    mode: str = "linux",
+) -> Optional[Dict]:
     """
-    Fetch the newest published release from GitHub API.
+    Fetch the newest published (non-draft, pre-releases included) release from GitHub API.
+    With device_id, the newest release that has an image for that board.
     Returns the release dict or None on failure.
     """
-    url = f"https://api.github.com/repos/{repo}/releases"
+    url = f"https://api.github.com/repos/{repo}/releases?per_page=100"
     headers = {
         "User-Agent": "Mozilla/5.0 (compatible; OpenStickInstaller/1.0)",
         "Accept": "application/vnd.github.v3+json",
@@ -45,15 +66,35 @@ def get_latest_release(repo: str = DEFAULT_GITHUB_REPO) -> Optional[Dict]:
     req = urllib.request.Request(url, headers=headers)
 
     try:
+        # Never unverified: the download digests come from this answer
         with _urlopen_with_cert_fallback(req, timeout=15) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            if isinstance(data, list) and len(data) > 0:
+            if isinstance(data, list):
                 for r in data:
-                    if not r.get("draft", False):
+                    if r.get("draft", False):
+                        continue
+                    if device_id is None or find_matching_asset(r, device_id, mode=mode):
                         return r
     except Exception as e:
         print(f"[-] Failed to fetch releases from GitHub ({repo}): {e}", file=sys.stderr)
+        if "CERTIFICATE_VERIFY_FAILED" in str(e):
+            print("    Python could not check GitHub's certificate. On macOS, run", file=sys.stderr)
+            print("    'Install Certificates.command' from the Python folder in Applications.", file=sys.stderr)
 
+    return None
+
+
+def find_release_image(device_id: str, mode: str = "linux") -> Optional[Tuple[str, Dict, Dict]]:
+    """
+    Search IMAGE_REPOS in order for an image for this board.
+    Returns (repo, release, asset), or None if neither repo offers one.
+    """
+    for repo in IMAGE_REPOS:
+        print(f"[*] Looking for an image in the releases of github.com/{repo}...")
+        release = get_latest_release(repo, device_id, mode)
+        asset = find_matching_asset(release, device_id, mode=mode) if release else None
+        if asset:
+            return repo, release, asset
     return None
 
 
@@ -64,7 +105,8 @@ def find_matching_asset(release: Dict, device_id: str, mode: str = "linux") -> O
       - openstick-uz801-linux.zip / openstick-hmuf02-linux.zip / openstick-hmmifib-linux.zip / openstick-jz08v51-linux.zip
       - openstick-uz801-debian.zip / openstick-hmuf02-debian.zip / openstick-hmmifib-debian.zip / openstick-jz08v51-debian.zip
       - uz801-linux.zip / hmuf02-linux.zip / hmmifib-linux.zip / jz08v51-linux.zip
-    Never falls back to openstick-installer.zip or an asset for a different board.
+    Never falls back to openstick-installer.zip or an asset for a different board,
+    and never offers a UZ801 image from BAD_UZ801_TAGS.
     """
     device_id = device_id.lower().strip()
     if not device_id:
@@ -75,6 +117,8 @@ def find_matching_asset(release: Dict, device_id: str, mode: str = "linux") -> O
     from openstick.devices import DEVICE_ALIASES, get_device_by_id
     dev = get_device_by_id(device_id)
     canonical_id = dev.id if dev else device_id
+    if canonical_id == "uz801" and mode != "stock" and release.get("tag_name") in BAD_UZ801_TAGS:
+        return None
     tokens = [canonical_id]
     if device_id not in tokens:
         tokens.append(device_id)
@@ -119,8 +163,16 @@ def calculate_sha256(file_path: Path) -> str:
     return h.hexdigest()
 
 
-def download_with_progress(url: str, output_path: Path, expected_size: Optional[int] = None) -> bool:
-    """Download a file via HTTP streaming with a clean progress indicator."""
+def download_with_progress(
+    url: str,
+    output_path: Path,
+    expected_size: Optional[int] = None,
+    allow_unverified: bool = True,
+) -> bool:
+    """
+    Download a file via HTTP streaming with a clean progress indicator.
+    Pass allow_unverified=False unless the file is then checked against a SHA-256 digest.
+    """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = output_path.with_suffix(output_path.suffix + ".part")
 
@@ -128,7 +180,7 @@ def download_with_progress(url: str, output_path: Path, expected_size: Optional[
     req = urllib.request.Request(url, headers=headers)
 
     try:
-        with _urlopen_with_cert_fallback(req, timeout=30) as resp:
+        with _urlopen_with_cert_fallback(req, timeout=30, allow_unverified=allow_unverified) as resp:
             total_size = expected_size or int(resp.headers.get("Content-Length", 0))
             downloaded = 0
             block_size = 65536
@@ -249,7 +301,12 @@ def download_and_extract_asset(
     if need_download:
         download_url = asset["browser_download_url"]
         print(f"[*] Downloading {asset_name} from GitHub Release '{tag_name}'...")
-        success = download_with_progress(download_url, zip_path, expected_size=asset.get("size"))
+        success = download_with_progress(
+            download_url,
+            zip_path,
+            expected_size=asset.get("size"),
+            allow_unverified=expected_sha256 is not None,
+        )
         if not success:
             return False, None
 

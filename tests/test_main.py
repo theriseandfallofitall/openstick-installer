@@ -385,7 +385,7 @@ class TestMain(unittest.TestCase):
         set_last_detected_imei(None)
 
         release_payload = {
-            "tag_name": "v0.0.2",
+            "tag_name": "v0.0.6",
             "assets": [{"name": "openstick-uz801-linux.zip", "browser_download_url": "mock://", "size": 100}],
         }
         captured = io.StringIO()
@@ -419,7 +419,7 @@ class TestMain(unittest.TestCase):
         device = get_device_by_id("uz801")
         set_last_detected_imei(None)
         release_payload = {
-            "tag_name": "v0.0.2",
+            "tag_name": "v0.0.6",
             "assets": [{"name": "openstick-uz801-linux.zip", "browser_download_url": "mock://", "size": 100}],
         }
         with patch("main.PROJECT_ROOT", self.test_dir), \
