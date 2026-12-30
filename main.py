@@ -59,6 +59,15 @@ def set_last_detected_imei(imei: Optional[str]) -> None:
     _LAST_DETECTED_IMEI = imei
 
 
+def confirm(question: str) -> bool:
+    """Ask before using what could be the wrong device or backup. No answer, or nobody to ask, means no."""
+    try:
+        return input(f"{question} [y/N]: ").strip().lower().startswith("y")
+    except EOFError:
+        print()
+        return False
+
+
 def ensure_device_in_edl(device: DeviceModel, dry_run: bool = False) -> bool:
     """
     Ensure the device is connected in Qualcomm 9008 EDL mode.
@@ -97,7 +106,7 @@ def ensure_device_in_edl(device: DeviceModel, dry_run: bool = False) -> bool:
         if fb_devices:
             fb_dev = fb_devices[0]
             print(f"[+] Found Fastboot device: {fb_dev.serial}")
-            if sys.stdin.isatty() and not input("Is this the stick, and not a phone? [y/N]: ").strip().lower().startswith("y"):
+            if not confirm("Is this the stick, and not a phone?"):
                 print("[-] Unplug the other device, then scan again.")
                 return False
             print("[*] Transitioning device to Qualcomm EDL mode (9008)")
@@ -131,7 +140,11 @@ def ensure_device_in_edl(device: DeviceModel, dry_run: bool = False) -> bool:
             return False
         if adb_devices:
             adb_dev = adb_devices[0]
-            print(f"[+] Found ADB device: {adb_dev.serial} (State: {adb_dev.state})")
+            print(f"[+] Found ADB device: {adb_dev.serial} (Model: {adb_dev.model or 'unknown'})")
+            # Some older phones have the same chipset
+            if not confirm("Is this the stick, and not a phone?"):
+                print("[-] Unplug the other device, then scan again.")
+                return False
 
             # Query modem IMEI before prepare_root() as well: on ro.secure=1 boards (e.g. HMUF),
             # unprivileged shell can already read 'dumpsys iphonesubinfo', whereas restarting adbd
@@ -403,7 +416,11 @@ def handle_linux_install(
         # Try checking previous backups
         latest_backup = edl.find_latest_valid_backup(PROJECT_ROOT, device.id)
         if latest_backup:
-            print(f"[*] Found previous backup in {latest_backup.name}. Extracting calibration files...")
+            print(f"[*] Found previous backup in {latest_backup.name}.")
+            if not confirm("Is it from this stick?"):
+                print("[-] Nothing was changed. Run again and take a backup of this stick.")
+                return False
+            print("[*] Extracting calibration files...")
             edl.extract_partitions_from_raw_image(latest_backup / "full_emmc.bin", calibration_dir)
 
         if not edl.has_valid_calibration(calibration_dir, device.critical_partitions):
@@ -640,7 +657,7 @@ def handle_stock_recovery(
                 print("[+] The backup is from this stick (same IMEI).")
         if not imei or not edl.read_backup_imei(backup_dir):
             print(f"[!] Could not check that this backup is from this stick: {backup_dir.name}")
-            if sys.stdin.isatty() and not input("Is it from this stick? [y/N]: ").strip().lower().startswith("y"):
+            if not confirm("Is it from this stick?"):
                 print("[-] Nothing was changed.")
                 return False
 
@@ -910,11 +927,16 @@ def main():
         if edl.has_valid_calibration(calibration_dir, device.critical_partitions):
             print(f"[+] Found existing calibration partitions in: {calibration_dir.resolve()}")
             print("[!] They hold one stick's IMEI and radio data.")
-            print("    If they are from another stick, stop and take a backup.")
+            if not args.dry_run and not confirm("Are they from this stick?"):
+                print("[-] Nothing was changed. Run again and take a backup of this stick.")
+                sys.exit(1)
         else:
             latest_backup = edl.find_latest_valid_backup(PROJECT_ROOT, device.id)
             if latest_backup:
                 print(f"[+] Found existing backup in: {latest_backup.name}")
+                if not args.dry_run and not confirm("Is it from this stick?"):
+                    print("[-] Nothing was changed. Run again and take a backup of this stick.")
+                    sys.exit(1)
                 if not edl.extract_partitions_from_raw_image(latest_backup / "full_emmc.bin", calibration_dir):
                     print("[-] Could not extract calibration from that backup. Aborting.", file=sys.stderr)
                     sys.exit(1)

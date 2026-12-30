@@ -29,7 +29,7 @@ class TestStockRestore(unittest.TestCase):
         (folder / "backup_info.json").write_text(json.dumps({"imei": imei}), encoding="utf-8")
         return folder
 
-    def restore(self, imei=None, answer="n", tty=True):
+    def restore(self, imei=None, answer="n"):
         """Returns the image that was flashed, or None."""
         main.set_last_detected_imei(imei)
         layout = lambda path: {"system": {}} if path.read_bytes() == b"stock" else {"rootfs": {}}
@@ -40,9 +40,8 @@ class TestStockRestore(unittest.TestCase):
                 patch.object(edl, "_image_matches_gpt_size", return_value=(True, "")), \
                 patch.object(edl, "_is_raw_image_sanitized", return_value=False), \
                 patch.object(edl, "flash_raw_emmc_via_edl", return_value=True) as flash, \
-                patch("sys.stdin") as stdin, patch("builtins.input", return_value=answer), \
+                patch("builtins.input", side_effect=[answer]), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            stdin.isatty.return_value = tty
             ok = main.handle_stock_recovery(get_device_by_id("ufi003"))
         self.assertEqual(ok, flash.called)
         return flash.call_args.kwargs["image_path"].parent if flash.called else None
@@ -65,6 +64,7 @@ class TestStockRestore(unittest.TestCase):
     def test_unknown_origin_asks_first(self):
         backup = self.backup("20260101_000000", MINE)
         self.assertIsNone(self.restore(None, answer=""))
+        self.assertIsNone(self.restore(None, answer=EOFError()))
         self.assertEqual(self.restore(None, answer="y"), backup)
 
 
