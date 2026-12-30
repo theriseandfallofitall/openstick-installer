@@ -17,6 +17,7 @@ import tempfile
 import time
 from typing import List, Optional, Set, Tuple
 
+from openstick import style
 from openstick.adb import validate_imei
 
 DEFAULT_CANDIDATE_IPS = [
@@ -279,10 +280,11 @@ def wait_for_debian_boot(timeout: int = 60, dry_run: bool = False) -> Optional[s
     """
     if dry_run:
         print("\n[*] [DRY-RUN] Simulating post-flash Debian Linux boot detection...")
-        print("    [+] OpenStick detected at 192.168.5.1 (SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u4)")
+        print("    [+] OpenStick detected at 192.168.5.1")
+        print("        (SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u4)")
         return "192.168.5.1"
 
-    print("\n[*] Waiting for stick to initialize Debian Linux (monitoring network & SSH)...", end="", flush=True)
+    print("\n[*] Waiting for stick to initialize Debian Linux\n    (monitoring network & SSH)...", end="", flush=True)
     start_time = time.time()
     time.sleep(2)
 
@@ -297,7 +299,8 @@ def wait_for_debian_boot(timeout: int = 60, dry_run: bool = False) -> Optional[s
         sys.stdout.write(".")
         sys.stdout.flush()
 
-    print("\n[!] Device is taking longer to initialize or USB Ethernet adapter is still connecting.")
+    print("\n[!] Device is taking longer to initialize")
+    print("    or USB Ethernet adapter is still connecting.")
     return None
 
 
@@ -310,9 +313,7 @@ def print_discovery_summary(
     target_ip = ip or "192.168.5.1"
     status_label = "[+] OPENSTICK DEVICE DETECTED & VERIFIED" if ip else "[!] DEFAULT CONNECTION DETAILS"
 
-    print("\n" + "=" * 65)
-    print(f"       {status_label}")
-    print("=" * 65)
+    print("\n" + style.title(status_label))
     if banner:
         print(f"Service:     {banner}")
     print(f"Device IP:   {target_ip}")
@@ -327,7 +328,7 @@ def print_discovery_summary(
     print("  - Password: openstick")
     print("  - Stick IP: 192.168.4.1")
     print(f"  - SSH:      ssh {DEFAULT_SSH_USER}@192.168.4.1 (Password: {DEFAULT_SSH_PASSWORD})")
-    print("=" * 65 + "\n")
+    print(style.rule() + "\n")
 
 
 def parse_imei_from_output(output: Optional[str]) -> Optional[str]:
@@ -537,7 +538,8 @@ def reboot_stick_to_bootloader(
     Handles standard OpenStick Debian credentials ('user' / '1' with passwordless sudo).
     """
     if dry_run:
-        print(f"[DRY-RUN] Simulating SSH command to {user}@{ip}: 'sudo systemctl reboot --reboot-argument=bootloader'...")
+        print(f"[DRY-RUN] Simulating SSH command to {user}@{ip}:")
+        print(f"    'sudo systemctl reboot --reboot-argument=bootloader'...")
         return True
 
     ssh_bin = shutil.which("ssh")

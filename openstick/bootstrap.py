@@ -7,6 +7,8 @@ import shutil
 from pathlib import Path
 from typing import List, Optional
 
+from openstick import style
+
 REQUIRED_MODULES = ["serial", "usb", "rich", "colorama", "Crypto", "docopt", "requests"]
 if sys.platform == "win32":
     REQUIRED_MODULES.append("libusb")
@@ -169,7 +171,8 @@ def ensure_edl_tool(project_root: Path, pip_bin: Path) -> bool:
                 if not download_and_extract_zip(zip_url, edl_dir):
                     return False
         else:
-            print(f"\n[*] 'git' not detected. Downloading Qualcomm EDL tool (@ {EDL_COMMIT[:7]}) directly via HTTPS...")
+            print(f"\n[*] 'git' not detected. Downloading Qualcomm EDL tool (@ {EDL_COMMIT[:7]})")
+            print(f"    directly via HTTPS...")
             if not download_and_extract_zip(zip_url, edl_dir):
                 return False
 
@@ -272,9 +275,7 @@ def ensure_environment(project_root: Optional[Path] = None, dry_run: bool = Fals
         return success
 
     # Case 3: Running from system Python - automatically set up .venv
-    print("\n" + "=" * 60)
-    print("       OpenStick Installer - Automatic Setup")
-    print("=" * 60)
+    print("\n" + style.title("OpenStick Installer - Automatic Setup"))
     print("[*] Preparing local virtual environment and installing dependencies...")
 
     if not create_venv(venv_dir):

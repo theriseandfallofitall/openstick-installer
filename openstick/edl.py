@@ -15,7 +15,7 @@ import zlib
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from openstick import edl_fast_helper, fast_flash
+from openstick import edl_fast_helper, fast_flash, style
 
 QUALCOMM_VID = 0x05C6
 QUALCOMM_EDL_PID = 0x9008
@@ -166,9 +166,7 @@ def warn_if_missing_linux_udev_rules() -> None:
 def print_linux_udev_fix() -> None:
     """Print clear instructions for fixing Linux udev permissions for Qualcomm EDL (05c6:9008)."""
     rules_file = Path(__file__).resolve().parent.parent / "edl" / "Drivers" / "51-edl.rules"
-    print("\n" + "=" * 70, file=sys.stderr)
-    print("[!] LINUX USB PERMISSION DENIED (udev rules required)", file=sys.stderr)
-    print("=" * 70, file=sys.stderr)
+    print("\n" + style.title("[!] LINUX USB PERMISSION DENIED (udev rules required)", "!", style.RED, sys.stderr), file=sys.stderr)
     print("Your user account does not have permission to access the Qualcomm 9008", file=sys.stderr)
     print("EDL USB device (05c6:9008). Without udev rules, 'edl' cannot open the", file=sys.stderr)
     print("device and will wait indefinitely.", file=sys.stderr)
@@ -185,7 +183,7 @@ def print_linux_udev_fix() -> None:
     print("  sudo udevadm control --reload-rules", file=sys.stderr)
     print("  sudo udevadm trigger", file=sys.stderr)
     print("\nThen unplug and re-plug the USB stick (if needed) and retry.", file=sys.stderr)
-    print("=" * 70 + "\n", file=sys.stderr)
+    print(style.rule("!", style.RED, sys.stderr) + "\n", file=sys.stderr)
 
 
 def check_edl_usb_permissions() -> bool:
@@ -343,8 +341,6 @@ def resolve_loader(device_loader: Optional[str] = None) -> Optional[Path]:
     return None
 
 
-# Fits an 80-column window, so the line is redrawn in place instead of wrapping.
-_PROGRESS_WIDTH = 79
 _EDL_PERCENT_RE = re.compile(r"Progress:.*?(\d+(?:\.\d+)?)%")
 
 
@@ -354,12 +350,10 @@ def parse_edl_percent(line: str) -> Optional[float]:
     return min(float(match.group(1)), 100.0) if match else None
 
 
-def format_edl_progress(percent: float, elapsed: float) -> str:
+def format_edl_progress(percent: float, elapsed: float, width: int = 22, left: bool = True) -> str:
     """One-line progress bar. The time left is an estimate from the average speed so far."""
-    width = 22
-    filled = int(width * percent / 100)
-    text = f"[{'#' * filled}{'-' * (width - filled)}] {percent:5.1f}%  {_mm_ss(elapsed)} elapsed"
-    if 1 <= percent < 100:
+    text = f"{style.bar(percent, width)} {percent:5.1f}%  {_mm_ss(elapsed)} elapsed"
+    if left and 1 <= percent < 100:
         text += f", about {_mm_ss(elapsed * (100 - percent) / percent)} left"
     return text
 
@@ -367,6 +361,26 @@ def format_edl_progress(percent: float, elapsed: float) -> str:
 def _mm_ss(seconds: float) -> str:
     mins, secs = divmod(int(seconds), 60)
     return f"{mins:02d}:{secs:02d}"
+
+
+def _spinner_versions(frame: str, percent: Optional[float], elapsed: float) -> Tuple[str, ...]:
+    """The spinner line, longest first, for narrower and narrower windows."""
+    clock = _mm_ss(elapsed)
+    if percent is None:
+        return (
+            f"      [{frame}] EDL operation in progress... {clock} elapsed",
+            f"[{frame}] EDL busy, {clock} elapsed",
+            f"{clock} elapsed",
+            clock,
+        )
+    return (
+        f"      [{frame}] {format_edl_progress(percent, elapsed)}",
+        f"      [{frame}] {format_edl_progress(percent, elapsed, width=10)}",
+        f"[{frame}] {format_edl_progress(percent, elapsed, width=10)}",
+        f"[{frame}] {format_edl_progress(percent, elapsed, width=10, left=False)}",
+        f"{percent:5.1f}%  {clock} elapsed",
+        f"{percent:.0f}% {clock}",
+    )
 
 
 def find_fast_flash_helper() -> Optional[List[str]]:
@@ -424,7 +438,7 @@ def run_edl_command(
         env["PYTHONPATH"] = str(edl_dir) + os.pathsep + env.get("PYTHONPATH", "")
 
     stop_event = threading.Event()
-    drew_progress = [False]
+    live = style.LiveLine()
     percent: List[Optional[float]] = [None]
     start_time = time.time()
 
@@ -437,13 +451,7 @@ def run_edl_command(
             elapsed = time.time() - start_time
             frame = frames[idx % len(frames)]
             idx += 1
-            if percent[0] is None:
-                status = f"[{frame}] EDL operation in progress... {_mm_ss(elapsed)} elapsed"
-            else:
-                status = f"[{frame}] {format_edl_progress(percent[0], elapsed)}"
-            sys.stdout.write("\r" + f"      {status}".ljust(_PROGRESS_WIDTH))
-            sys.stdout.flush()
-            drew_progress[0] = True
+            live.show(*_spinner_versions(frame, percent[0], elapsed))
             stop_event.wait(0.2)
 
     worker = threading.Thread(target=_edl_spinner, daemon=True)
@@ -455,10 +463,8 @@ def run_edl_command(
     def _stop_spinner() -> None:
         stop_event.set()
         worker.join()
-        if drew_progress[0]:
-            sys.stdout.write("\r" + " " * _PROGRESS_WIDTH + "\r")
-            sys.stdout.flush()
-            drew_progress[0] = False
+        if live.drawn:
+            live.clear()
 
     try:
         proc = subprocess.Popen(
@@ -574,9 +580,7 @@ def run_edl_command(
             or "Operation not supported" in combined_out
             or "libusb_win32" in combined_out
         ):
-            print("\n" + "=" * 70, file=sys.stderr)
-            print("[!] WINDOWS USB DRIVER CONFLICT DETECTED (Zadig required)", file=sys.stderr)
-            print("=" * 70, file=sys.stderr)
+            print("\n" + style.title("[!] WINDOWS USB DRIVER CONFLICT DETECTED (Zadig required)", "!", style.RED, sys.stderr), file=sys.stderr)
             print("PyUSB / libusb cannot communicate directly with the Qualcomm 9008 stick", file=sys.stderr)
             print("because Windows is using the default Qualcomm serial/COM driver.", file=sys.stderr)
             print("\nTo fix this in 1 minute:", file=sys.stderr)
@@ -585,20 +589,20 @@ def run_edl_command(
             print("  3. In top menu, select 'Options' -> check 'List All Devices'", file=sys.stderr)
             print("  4. In the dropdown, select 'QUSB_BULK' or 'Qualcomm HS-USB QDLoader 9008'", file=sys.stderr)
             print("     (Verify USB ID: 05C6 9008)", file=sys.stderr)
-            print("  5. In the target driver selector (right of arrow), select 'WinUSB' (or 'libusb-win32')", file=sys.stderr)
+            print("  5. In the target driver selector (right of arrow), select 'WinUSB'", file=sys.stderr)
+            print("     (or 'libusb-win32')", file=sys.stderr)
             print("  6. Click 'Replace Driver' (or 'Install Driver')", file=sys.stderr)
             print("  7. Unplug the stick, plug it back in, and rerun run.bat", file=sys.stderr)
-            print("=" * 70 + "\n", file=sys.stderr)
+            print(style.rule("!", style.RED, sys.stderr) + "\n", file=sys.stderr)
         elif (
             "No backend available" in combined_out
             or "NoBackendError" in combined_out
         ):
-            print("\n" + "=" * 70, file=sys.stderr)
-            print("[!] LIBUSB BACKEND MISSING (Windows)", file=sys.stderr)
-            print("=" * 70, file=sys.stderr)
+            print("\n" + style.title("[!] LIBUSB BACKEND MISSING (Windows)", "!", style.RED, sys.stderr), file=sys.stderr)
             print("PyUSB cannot find a valid libusb-1.0 DLL backend on your system.", file=sys.stderr)
-            print("Please ensure 'libusb' is installed in your Python environment: pip install libusb", file=sys.stderr)
-            print("=" * 70 + "\n", file=sys.stderr)
+            print("Please ensure 'libusb' is installed in your Python environment:", file=sys.stderr)
+            print("pip install libusb", file=sys.stderr)
+            print(style.rule("!", style.RED, sys.stderr) + "\n", file=sys.stderr)
         elif (
             "Permission denied accessing" in combined_out
             or "update udev rules" in combined_out
@@ -609,16 +613,14 @@ def run_edl_command(
             or "Error on sahara handshake" in combined_out
             or ("Connection detected, quiting" in combined_out and "Mode detected" in combined_out)
         ):
-            print("\n" + "=" * 70, file=sys.stderr)
-            print("[!] QUALCOMM FIREHOSE / SAHARA HANDSHAKE ERROR DETECTED", file=sys.stderr)
-            print("=" * 70, file=sys.stderr)
+            print("\n" + style.title("[!] QUALCOMM FIREHOSE / SAHARA HANDSHAKE ERROR DETECTED", "!", style.RED, sys.stderr), file=sys.stderr)
             print("The device is still executing the Firehose programmer in RAM from a previous", file=sys.stderr)
             print("operation or interrupted step, and is no longer responding to Sahara handshake.", file=sys.stderr)
             print("\nTo fix this:", file=sys.stderr)
             print("  1. Unplug the USB stick from your computer.", file=sys.stderr)
             print("  2. Hold down the physical reset/recovery button while plugging it back in.", file=sys.stderr)
             print("  3. Release the button after 3 seconds (device enters clean 9008 EDL).", file=sys.stderr)
-            print("=" * 70 + "\n", file=sys.stderr)
+            print(style.rule("!", style.RED, sys.stderr) + "\n", file=sys.stderr)
         else:
             print(f"[-] EDL command failed: {err_msg}", file=sys.stderr)
         return False
@@ -1594,7 +1596,8 @@ def flash_raw_emmc_via_edl(
     if inject_calibration:
         if calibration_dir is None:
             print(
-                "[-] Calibration injection was requested but no calibration directory was given. Refusing to flash.",
+                "[-] Calibration injection was requested but no calibration directory was given.\n"
+                "    Refusing to flash.",
                 file=sys.stderr,
             )
             return False
@@ -1608,7 +1611,8 @@ def flash_raw_emmc_via_edl(
             print("[-] Calibration injection failed. Refusing to flash.", file=sys.stderr)
             return False
         if not injected:
-            print("[-] No calibration partitions were injected; the image may be sanitized. Refusing to flash.", file=sys.stderr)
+            print("[-] No calibration partitions were injected;", file=sys.stderr)
+            print("    the image may be sanitized. Refusing to flash.", file=sys.stderr)
             return False
         print(f"[+] Successfully injected {len(injected)} partitions: {', '.join(injected)}")
 
@@ -1618,7 +1622,8 @@ def flash_raw_emmc_via_edl(
                 missing_crit = [p for p in DEFAULT_CALIBRATION_PARTITIONS if p in target_gpt and p not in injected]
                 if missing_crit:
                     print(
-                        f"[-] Safety check failed: Critical calibration partitions missing from injection: {', '.join(missing_crit)}",
+                        f"[-] Safety check failed: Critical calibration partitions missing from injection:\n"
+                            f"    {', '.join(missing_crit)}",
                         file=sys.stderr,
                     )
                     print("    Refusing to flash to prevent erasing modem IMEI or RF calibration.", file=sys.stderr)
@@ -1631,7 +1636,8 @@ def flash_raw_emmc_via_edl(
         print("[!] A fast flash needs bkerler/edl in the edl/ folder, so this is a full flash.")
     if helper:
         if not _flash_fast(image_path, helper, loader):
-            print("[-] The fast flash failed. The stick is still in EDL mode: try again, or use a full flash.", file=sys.stderr)
+            print("[-] The fast flash failed. The stick is still in EDL mode:", file=sys.stderr)
+            print("    try again, or use a full flash.", file=sys.stderr)
             return False
         print("[*] Flashing complete. Rebooting device (edl reset)...")
         run_edl_command(["reset"], loader=loader)

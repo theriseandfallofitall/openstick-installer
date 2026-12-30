@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Set
 
-from openstick import network
+from openstick import network, style
 
 USB_IP = "192.168.5.1"
 
@@ -220,12 +220,12 @@ def _ask_new_password(label: str) -> str:
 def collect_answers(project_root: Path) -> Optional[SetupAnswers]:
     """Ask everything first, so nothing needs an answer afterwards. None means no setup."""
     if not _available(project_root):
-        print("[!] No SSH client found, or scripts/dongle/ is missing, so nothing is set up after flashing.")
-        print("    The stick then keeps the SSH keys that come with the image, which are public.")
+        print("[!] No SSH client found, or scripts/dongle/ is missing,")
+        print("    so nothing is set up after flashing.")
+        print("    The stick then keeps the SSH keys")
+        print("    that come with the image, which are public.")
         return None
-    print("\n" + "=" * 65)
-    print("  What should be set up on the dongle? Press Enter for the default.")
-    print("=" * 65)
+    print("\n" + style.title("What should be set up on the dongle? Press Enter for the default."))
     answers = SetupAnswers()
     try:
         if _confirm("Join your Wi-Fi network? (turns the dongle's own hotspot off)", True):
@@ -240,7 +240,8 @@ def collect_answers(project_root: Path) -> Optional[SetupAnswers]:
         if "samba" in answers.extras:
             answers.samba_password = _ask_new_password("Password for the shared folder")
         print("Should this computer get its internet from the dongle over USB (4G or Wi-Fi)?")
-        print("With yes, this computer may stop using its own Wi-Fi while the dongle is plugged in.")
+        print("With yes, this computer may stop using its own Wi-Fi")
+        print("while the dongle is plugged in.")
         answers.share = _confirm("Use the dongle for this computer's internet?", False)
         if _confirm("Change the dongle's login password? (default is 1)", True):
             answers.login_password = _ask_new_password("New login password")
@@ -310,7 +311,8 @@ def _run_on_dongle(project_root: Path, ip: str, script: str, data: bytes = b"", 
             input=_scripts_archive(project_root), env=env, timeout=180,
         )
         if copied.returncode == BUSY:
-            print("[-] A setup or reset is still running on the dongle. Try again in a few minutes.", file=sys.stderr)
+            print("[-] A setup or reset is still running on the dongle.", file=sys.stderr)
+            print("    Try again in a few minutes.", file=sys.stderr)
         if copied.returncode != 0:
             return copied.returncode
         try:
@@ -373,7 +375,8 @@ def _ready(project_root: Path) -> bool:
         return False
     if saved_host_key_is_stale(USB_IP):
         print(f"[!] The device at {USB_IP} has a different SSH identity than last time.")
-        print("    That is normal if you flashed the dongle since then, and a warning sign if you did not.")
+        print("    That is normal if you flashed the dongle since then,")
+        print("    and a warning sign if you did not.")
         if not _confirm_or_no("Did you flash it since then?"):
             return False
         _run(["ssh-keygen", "-R", USB_IP])
@@ -393,8 +396,9 @@ def run_reset(project_root: Path) -> bool:
     """Undo the setup, so the dongle is as it was right after flashing."""
     if not _ready(project_root):
         return False
-    print("This removes the desktop, extras, the USB drive and saved Wi-Fi networks from the dongle,")
-    print("turns its hotspot back on and sets the login password to 1. Your own files stay.")
+    print("This removes the desktop, extras, the USB drive and saved Wi-Fi networks")
+    print("from the dongle, turns its hotspot back on and sets the login password")
+    print("to 1. Your own files stay.")
     if not _confirm_or_no("Reset the dongle?"):
         return False
     if _run_on_dongle(project_root, USB_IP, "reset-on-dongle.sh --yes") != 0:

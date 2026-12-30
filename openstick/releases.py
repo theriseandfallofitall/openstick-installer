@@ -12,6 +12,8 @@ import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from openstick import style
+
 DEFAULT_GITHUB_REPO = "Basistiy/openstick-installer"
 
 
@@ -130,6 +132,7 @@ def download_with_progress(url: str, output_path: Path, expected_size: Optional[
             total_size = expected_size or int(resp.headers.get("Content-Length", 0))
             downloaded = 0
             block_size = 65536
+            live = style.LiveLine()
 
             with open(temp_path, "wb") as f:
                 while True:
@@ -139,15 +142,18 @@ def download_with_progress(url: str, output_path: Path, expected_size: Optional[
                     f.write(chunk)
                     downloaded += len(chunk)
 
+                    mb_done = downloaded / (1024 * 1024)
                     if total_size > 0:
                         percent = (downloaded / total_size) * 100
-                        mb_done = downloaded / (1024 * 1024)
-                        mb_total = total_size / (1024 * 1024)
-                        sys.stdout.write(f"\r[*] Downloading: {mb_done:.1f} MB / {mb_total:.1f} MB ({percent:.1f}%)")
+                        amount = f"{mb_done:.1f} MB / {total_size / (1024 * 1024):.1f} MB ({percent:.1f}%)"
+                        live.show(
+                            f"[*] Downloading: {style.bar(percent)} {amount}",
+                            f"[*] Downloading: {style.bar(percent, 10)} {amount}",
+                            f"[*] Downloading: {amount}",
+                            f"{percent:.1f}%",
+                        )
                     else:
-                        mb_done = downloaded / (1024 * 1024)
-                        sys.stdout.write(f"\r[*] Downloading: {mb_done:.1f} MB")
-                    sys.stdout.flush()
+                        live.show(f"[*] Downloading: {mb_done:.1f} MB", f"{mb_done:.1f} MB")
 
             print()  # newline
             if temp_path.exists():
@@ -288,6 +294,7 @@ def extract_with_progress(archive: zipfile.ZipFile, dest) -> None:
     root.mkdir(parents=True)
     total = sum(info.file_size for info in archive.infolist()) or 1
     done, shown = 0, -1
+    live = style.LiveLine()
     for info in archive.infolist():
         target = (root / info.filename).resolve()
         if target != root and root not in target.parents:
@@ -303,7 +310,12 @@ def extract_with_progress(archive: zipfile.ZipFile, dest) -> None:
                 percent = done * 100 // total
                 if percent != shown:
                     shown = percent
-                    print(f"\r    Unpacking [{'#' * (percent // 4):-<25}] {percent:3d}%", end="", flush=True)
+                    live.show(
+                        f"    Unpacking {style.bar(percent, 25)} {percent:3d}%",
+                        f"    Unpacking {style.bar(percent, 10)} {percent:3d}%",
+                        f"    Unpacking {percent:3d}%",
+                        f"{percent}%",
+                    )
     print()
     if final.exists():
         shutil.rmtree(final)

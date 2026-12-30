@@ -133,6 +133,7 @@ openstick-installer/
 │   ├── fast_flash.py        # Fast flash: finds the empty space to skip
 │   ├── network.py           # Post-flash network & SSH discovery
 │   ├── releases.py          # GitHub Releases downloader
+│   ├── style.py             # Terminal look: titles, colour, progress lines
 │   └── ui.py                # User interface and prompts
 └── tests/                   # Automated unit test suite
 ```
