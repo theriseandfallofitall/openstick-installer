@@ -18,7 +18,7 @@ There are two ways. Check your board in [Supported Models](#supported-models) fi
 Open **<https://theriseandfallofitall.github.io/openstick-installer/>** in Chrome or Edge on a computer.
 
 - For UFI003 sticks only.
-- **Not tested on a real stick yet.**
+- **New:** it has worked on one real stick, from Windows. Not tested from macOS or Linux.
 
 ### With the installer
 
