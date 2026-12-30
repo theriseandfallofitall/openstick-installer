@@ -72,32 +72,37 @@ function answersFromPage() {
     samba_password: extras.includes("samba") ? $("samba-password").value : "",
   };
   checkAnswers(answers);
+  for (const [id, password] of [["login-password", answers.login_password], ["samba-password", answers.samba_password]]) {
+    if (password && password !== $(`${id}-again`).value) throw new Error("In step 4, the two new passwords are not the same. Type them again.");
+  }
   return answers;
 }
 
 const anything = (answers) => answers.ssid || answers.desktop || answers.share || answers.login_password || answers.extras.length;
 
+const PASSWORDS = ["wifi-password", "login-password", "login-password-again", "samba-password", "samba-password-again"];
+
 /** Show the fields that belong to what is ticked. */
 function refreshSetup() {
   for (const box of document.querySelectorAll("[data-for]")) box.hidden = !$(box.dataset.for).checked;
-  for (const id of ["ssid", "wifi-password", "samba-password", "login-password"]) {
-    if (id !== "ssid") $(id).type = $("show-passwords").checked ? "text" : "password";
-  }
-  $("needs-internet").hidden = $("wifi").checked || !["updates", "samba", "tailscale", "browser"].some((id) => $(id).checked);
+  for (const id of PASSWORDS) $(id).type = $("show-passwords").checked ? "text" : "password";
+  $("needs-internet").hidden = $("wifi").checked || !["updates", "samba", "tailscale", $("desktop").checked && "browser"].some((id) => id && $(id).checked);
 }
 
-/** Tell what happens next, for what was chosen. */
-function showDone(answers) {
+/** Tell what happens next, for what was chosen. With `changed`, the stick keeps what was not chosen. */
+function showDone(answers, changed = false) {
   const set = Boolean(anything(answers));
   $("done").hidden = false;
+  $("done-title").textContent = changed ? "The new settings are on your stick" : "Linux is on your stick";
   $("done-setup").hidden = !set;
   $("done-desktop").hidden = !answers.drive;
   $("done-drive").textContent = answers.drive_name;
   $("done-wifi").hidden = !answers.ssid;
   $("done-ssid").textContent = answers.ssid ?? "";
-  $("done-hotspot").hidden = Boolean(answers.ssid);
-  $("done-password").textContent = answers.login_password ? "the one you chose" : "1";
-  $("done-warning").hidden = Boolean(answers.login_password);
+  $("done-hotspot").hidden = changed || Boolean(answers.ssid);
+  $("done-password").textContent = answers.login_password ? "the one you chose" : changed ? "the same as before" : "1";
+  $("done-warning").hidden = changed || Boolean(answers.login_password);
+  for (const id of PASSWORDS) $(id).value = "";
   $("done").scrollIntoView({ behavior: "smooth" });
 }
 
@@ -283,27 +288,34 @@ async function linuxImage() {
 
 async function changeSettings() {
   const answers = answersFromPage();
-  await flasher.writeSetup(state.firehose, await setupBlock(answers));
+  if (!anything(answers)) throw new Error("Nothing is chosen in step 4.");
+  const setup = await setupBlock(answers);
+  try {
+    await flasher.writeSetup(state.firehose, setup);
+  } catch (error) {
+    await disconnect();
+    throw new Error(`${error.message} The settings were not changed. Unplug the stick, plug it in with the button held, and connect again.`);
+  }
   await state.firehose.restart().catch((error) => log(`restart: ${error.message}`));
   await disconnect();
   show("Done. The stick uses the new settings at its next start.");
-  showDone(answers);
+  showDone(answers, true);
 }
 
 async function flash(linux) {
+  const fast = $("fast").checked;
   let [source, answers] = [null, null];
   if (linux) {
     answers = answersFromPage();
     const setup = anything(answers) ? await setupBlock(answers) : null;
-    const empty = $("fast").checked ? manifest?.empty ?? [] : [];
-    source = await flasher.linuxSource(await linuxImage(), state.calibration, state.sectors, { setup, empty });
+    source = await flasher.linuxSource(await linuxImage(), state.calibration, state.sectors, { setup, fast, empty: manifest?.empty });
     await flasher.checkSource(source, progressOf("Checking the image"));
   } else {
     state.original ??= await pickFile(".bin");
     try {
       const { calibration } = await flasher.openBackup(state.original);
       const other = !flasher.sameStick(calibration, state.calibration);
-      source = await flasher.backupSource(state.original, state.sectors, other ? state.calibration : null);
+      source = await flasher.backupSource(state.original, state.sectors, other ? state.calibration : null, { fast });
       if (other) log("The backup's modem data differs from this stick's, which is kept.");
     } catch (error) {
       state.original = null;
@@ -373,5 +385,4 @@ try {
   log(`image: ${manifest.name}, ${manifest.size} bytes`);
 } catch {
   $("own-file").hidden = false;
-  $("fast-choice").hidden = true; // the list of free space comes with the image
 }

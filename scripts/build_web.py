@@ -32,6 +32,10 @@ def empty_space(image: Path) -> list:
     with tempfile.TemporaryDirectory(dir=image.parent) as tmp:
         with zipfile.ZipFile(image) as z:
             raw = Path(z.extract("full_emmc.bin", tmp))
+        with open(raw, "rb") as f:
+            f.seek(2048 * 512)
+            if not f.read(32).startswith(b"OPENSTICK-SETUP-READY-1"):
+                raise ValueError(f"{image} cannot set itself up. Build a new image first")
         regions, _ = regions_to_write(raw, parse_gpt_from_raw_image(raw))
     ends = [(start + count) for start, count in regions]
     return [[end, start - end] for end, (start, _) in zip(ends, regions[1:])]
@@ -54,6 +58,7 @@ def split_image(image: Path, folder: Path, part_size: int = PART_SIZE) -> dict:
 
 
 def build(out: Path, image: Path = None) -> None:
+    empty = empty_space(image) if image else []
     if out.exists():
         if not (out / "index.html").is_file():
             raise ValueError(f"{out} exists and is not a built page")
@@ -65,7 +70,7 @@ def build(out: Path, image: Path = None) -> None:
         shutil.copy(ROOT / "docs" / "images" / photo, out / "images")
     if image:
         manifest = split_image(image, out / "image")
-        manifest["empty"] = empty_space(image)
+        manifest["empty"] = empty
         (out / "image" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 

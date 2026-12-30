@@ -82,6 +82,8 @@ describe("web flasher", { concurrency: true }, () => {
       equal(part(stick.storage, "boot"), part(image, "boot"), "boot");
       const { start: at, count } = parseTable(image).parts.get("rootfs");
       equal(stick.storage.slice(at * SECTOR, (at + count) * SECTOR), part(image, "rootfs"), "rootfs");
+      const end = Math.max(...[...parseTable(image).parts.values()].map((p) => p.start + p.count));
+      assert.ok(stick.storage.subarray(end * SECTOR, (STICK - 33) * SECTOR).every((b) => b === 0), "old data is gone");
       const after = parseTable(stick.storage);
       assert.equal(after.parts.get("rootfs").start + after.parts.get("rootfs").count - 1, STICK - 34);
       assert.equal(after.sectors, STICK);
@@ -108,7 +110,7 @@ describe("web flasher", { concurrency: true }, () => {
     image.fill(0, first * SECTOR, (first + 4096) * SECTOR);
     image[(first + 2048) * SECTOR + 9] = 7; // the list is wrong here: this must be written
     stick.storage.fill(0xee, first * SECTOR, (first + 4096) * SECTOR);
-    const source = await flasher.linuxSource(zipOf(image), calibration, STICK, { setup, empty });
+    const source = await flasher.linuxSource(zipOf(image), calibration, STICK, { setup, fast: true, empty });
     await flasher.checkSource(source);
     await flasher.flash(firehose, source);
     const at = SETUP_SECTOR * SECTOR;

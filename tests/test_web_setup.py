@@ -2,18 +2,22 @@
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import unittest
 import zipfile
 from pathlib import Path
 
 from openstick.dongle_setup import SetupAnswers
+from openstick import fast_flash
 from tests import test_dongle_scripts as dongle
+from tests import test_fast_flash as ext4
 
 REPO = Path(__file__).resolve().parents[1]
 CASES = json.loads((REPO / "tests" / "web" / "answers.json").read_text(encoding="utf-8"))
@@ -33,6 +37,24 @@ class TestAnswers(unittest.TestCase):
         # tests/web/setup.test.js checks the same file against the page
         for case in CASES:
             self.assertEqual(SetupAnswers(**case["answers"]).to_lines(), case["lines"])
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node.js")
+class TestFreeSpace(unittest.TestCase):
+    def test_the_page_and_the_installer_find_the_same_free_blocks(self):
+        grouped = ext4.grouped_ext4()[0]
+        cases = {"small": ext4.small_ext4({10, 4000}), "groups": grouped, "journal": ext4.small_ext4({10}, 0x46),
+                 "wrong total": ext4.small_ext4({10}, free_error=1), "cut": grouped[:-4096], "none": bytes(8192)}
+        code = ("import { freeBlocks } from './web/lib/freespace.js'; const parts = []; for await (const c of process.stdin) parts.push(c);"
+                "const b = new Blob(parts); const r = await freeBlocks(b, 0, b.size); console.log(r ? r.size + ' ' + r.free.join('') : 'null')")
+        understood = 0
+        for name, fs in cases.items():
+            done = subprocess.run(["node", "--input-type=module", "-e", code], input=fs, capture_output=True, cwd=REPO, timeout=60)
+            layout = fast_flash.ext4_free_blocks(io.BytesIO(fs), 0, len(fs))
+            understood += bool(layout)
+            expected = f"{layout[0]} {''.join(map(str, layout[2]))}" if layout else "null"
+            self.assertEqual(done.stdout.decode().strip(), expected, f"{name}: {done.stderr.decode()}")
+        self.assertEqual(understood, 2)
 
 
 @unittest.skipIf(sys.platform == "darwin", "the stick has GNU tools")

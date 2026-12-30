@@ -83,13 +83,14 @@ sudo udevadm control --reload</pre>
     </li>
     <li>
       <h2>Choose what it does</h2>
-      <p>The same choices as in the installer. The stick sets itself up when it starts.</p>
+      <p>These are the choices of the installer. The stick sets itself up when it starts. Basic tools (htop, tmux, git, curl, nano,
+        rsync) are always included.</p>
       <div id="setup">
         <label class="check"><input type="checkbox" id="wifi" checked> Join your Wi-Fi</label>
         <div class="more" data-for="wifi">
           <p>This turns off the stick's own hotspot. It needs a 2.4 GHz network.</p>
           <label>Wi-Fi name <input id="ssid" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-          <label>Wi-Fi password <input id="wifi-password" type="password" autocomplete="off"></label>
+          <label>Wi-Fi password <input id="wifi-password" type="password" autocomplete="new-password"></label>
         </div>
         <label class="check"><input type="checkbox" id="desktop" checked> Light desktop, viewed in this computer's browser</label>
         <div class="more" data-for="desktop">
@@ -101,15 +102,18 @@ sudo udevadm control --reload</pre>
           <div data-for="drive"><label>Name of the drive <input id="drive-name" value="OPENSTICK" maxlength="11" autocomplete="off" spellcheck="false"></label></div>
           <label class="check"><input type="checkbox" id="browser"> Light web browser on the desktop (NetSurf)</label>
         </div>
-        <label class="check"><input type="checkbox" id="updates" checked> Automatic security updates</label>
+        <label class="check"><input type="checkbox" id="updates"> Automatic security updates</label>
         <label class="check"><input type="checkbox" id="samba"> Shared folder for your network (Samba)</label>
-        <div class="more" data-for="samba"><label>Password for the shared folder <input id="samba-password" type="password" autocomplete="new-password"></label></div>
+        <div class="more" data-for="samba">
+          <label>Password for the shared folder <input id="samba-password" type="password" autocomplete="new-password"></label>
+          <label>Same password again <input id="samba-password-again" type="password" autocomplete="new-password"></label></div>
         <label class="check"><input type="checkbox" id="tailscale"> Tailscale: reach the stick from anywhere (needs an account)</label>
         <label class="check"><input type="checkbox" id="share"> Give this computer internet through the stick</label>
         <div class="more" data-for="share"><p>This computer may then stop using its own Wi-Fi while the stick is plugged in.</p></div>
         <label class="check"><input type="checkbox" id="login" checked> New login password</label>
         <div class="more" data-for="login">
           <label>Password for the user “user” <input id="login-password" type="password" autocomplete="new-password"></label>
+          <label>Same password again <input id="login-password-again" type="password" autocomplete="new-password"></label>
           <p>Without this it is 1, which everyone knows.</p>
         </div>
         <label class="check"><input type="checkbox" id="show-passwords"> Show the passwords</label>
@@ -119,7 +123,8 @@ sudo udevadm control --reload</pre>
     </li>
     <li id="flash-step" class="later">
       <h2>Flash</h2>
-      <p>Everything on the stick is replaced. It takes about 15 minutes. Keep the stick plugged in, this page open and the computer
+      <p>Everything on the stick is replaced. It takes about half an hour, or about 10 minutes with
+        a fast flash. Keep the stick plugged in, this page open and the computer
         awake.</p>
       <div id="fast-choice"><label class="check"><input type="checkbox" id="fast"> Fast flash: skip empty space</label>
         <p>What was on the stick before can then still be recovered from it. Leave this off if you will sell it or give it away.</p></div>
@@ -137,7 +142,7 @@ sudo udevadm control --reload</pre>
   </section>
 
   <section id="done" hidden>
-    <h2>Linux is on your stick</h2>
+    <h2 id="done-title">Linux is on your stick</h2>
     <p>Unplug it and plug it in normally.</p>
     <div id="done-setup">
       <p>It now sets itself up. This takes a few minutes, and longer if it has to download something. <strong>Leave it plugged in.</strong></p>

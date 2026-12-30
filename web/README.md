@@ -31,9 +31,17 @@ it can only ask.
 
 **Tested:** on 2026-12-30 it made the same bytes as the Python installer from the real image and a real stick's modem data, and
 it installed Linux on one UFI003_MB_V02 from Chrome on Windows 11, in under 15 minutes: the stick booted with its own IMEI and its
-own SSH keys. **Not tested yet:** macOS, Linux, the full backup and putting the original system back on a real stick.
+own SSH keys. **Not tested yet on a
+real stick:** the setup, fast flash, overwriting the whole stick, macOS, Linux, the full backup and putting the original system back.
 
 **What the real stick showed.** Its loader takes 16 KB at a time and reads at about 12 MB/s. Right after the loader starts, it can
 miss the first message, so the page opens the connection again and repeats its settings.
 
-Space after the end of the image is not overwritten, so old data there can still be recovered.
+**Setup.** The answers of step 4 go to sector 2048, which no partition uses. `openstick-web-setup` on the stick reads them at the
+next start, runs the installer's own `setup-on-dongle.sh` and erases them. Until then the passwords are readable on the stick, so a
+full backup made in between has them too. The differences from the installer: the browser cannot list the Wi-Fi networks, a backup
+of the modem data cannot be skipped, and there is no `--reset`.
+
+**Fast flash.** It leaves out free space, as the installer does, and old data there can still be recovered. The list for the Linux
+image is made by `build_web.py`; for a full backup the page reads the file systems itself. Without it, the whole stick is
+overwritten.
