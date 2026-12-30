@@ -92,8 +92,9 @@ sudo systemctl disable --now openstick-rescue
 | `/etc/hostapd/hostapd.conf` | The hotspot's name and password |
 | `/etc/openstick-rescue/hostapd.conf.original` | That file as it was, for `--reset` |
 
-The hotspot, its page and the way to the desktop work on a real stick, checked from the stick itself. TODO-VERIFY: joining it
-with a real phone, joining another Wi-Fi from its page, and starting by itself on a charger.
+Tested on a real stick made to believe that it had no computer and no Wi-Fi: the hotspot started by itself after 106 seconds,
+its page and the desktop answered, and after a failed join the stick went back to its usual Wi-Fi. TODO-VERIFY: joining the
+hotspot with a real phone, and a stick on a real charger.
 
 ## Fix the clock before `apt`
 
