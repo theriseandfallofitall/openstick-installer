@@ -211,6 +211,8 @@ Tailscale; the new machine id; the hotspot coming back after a failed join.
 For both the Linux install and the stock restore the installer asks whether to do a fast flash.
 The default is a full one. `--fast-flash` chooses fast without asking.
 
+![Choosing a fast flash, and its progress bar](../images/installer-flash.png)
+
 | | Full | Fast |
 |---|---|---|
 | Written, stock restore | 3909 MB | 784 MB (one real backup) |

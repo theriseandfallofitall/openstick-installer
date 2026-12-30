@@ -262,7 +262,7 @@ def show_action_menu(device: DeviceModel) -> str:
         print("      Flashes a custom raw eMMC Linux image (.bin or .zip),")
         print("      injects your unique calibration partitions, and flashes via EDL.")
     else:
-        print(f"      Downloads universal Linux image for {device.name.split()[0]},")
+        print(f"      Gets the Linux image for {device.name.split()[0]},")
         print("      injects your unique calibration partitions, and flashes via EDL.")
     print(f"  {style.key(2)} Restore Stock Backup")
     print(f"      Flashes your original raw eMMC backup from backups/ to restore Android.")

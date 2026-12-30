@@ -6,6 +6,8 @@ the web browser of the computer it is plugged into. The PC needs no extra softwa
 It is small on purpose: the dongle has only about 373 MiB of usable RAM, **too little for a
 modern web browser** on the dongle itself. You get a terminal and a file manager.
 
+![The desktop with its start menu open](../images/desktop-menu.png)
+
 ## Install
 
 The easy way is the [setup](README.md#7-set-it-up-optional-one-step): answer yes to the

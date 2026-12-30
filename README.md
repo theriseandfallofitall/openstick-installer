@@ -4,6 +4,14 @@ Cross-platform, minimal-action installation and flashing tool for the OpenStick 
 
 ---
 
+## Screenshots
+
+| The installer | The optional desktop, in your browser |
+|---|---|
+| ![Start screen with the board menu](docs/images/installer-start.png) | ![Dark desktop with the OpenStick wallpaper](docs/images/desktop.png) ![Terminal and file manager](docs/images/desktop-apps.png) |
+
+---
+
 ## Supported Models
 
 - **UZ801** (`UZ801` / `UZ801-V3`) — Qualcomm MSM8916 4G LTE USB Modem Dongle
@@ -122,7 +130,7 @@ openstick-installer/
 ├── backups/                 # Full raw eMMC dumps (backups/<board>_<timestamp>_<imei>/full_emmc.bin)
 ├── calibration/             # Dedicated folder for unique device calibration files (*.bin or *.img)
 │   └── README.md
-├── docs/                    # Board guides (docs/ufi003/)
+├── docs/                    # Board guides (docs/ufi003/) and pictures (docs/images/)
 ├── scripts/                 # Image builders and on-dongle extras (scripts/dongle/)
 ├── loaders/                 # Qualcomm Firehose programmers (prog_emmc_firehose_8916.mbn)
 ├── openstick/               # Core engine
@@ -163,6 +171,8 @@ If you previously dumped your partitions using QFIL, Qualcomm EDL (`edl r`), or 
 ## Connecting to Your Linux Stick
 
 Once the flashing process finishes and the device reboots:
+
+![The success screen with the ways to connect](docs/images/installer-done.png)
 
 1. **USB Network Adapter (CDC-ECM / RNDIS)**:
    - Stick IP: `192.168.5.1` (or `192.168.68.1`)
