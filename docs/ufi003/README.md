@@ -12,7 +12,8 @@ boards this tool supports. It is software-compatible with the UFI001C.
 
 ## Why UFI003 needs a locally built image
 
-There is no UFI003 image in this repo's GitHub releases. The community
+The installer cannot download a UFI003 image: the releases it reads (the original project's)
+have none. The community
 [joe12801/openstick-debian](https://github.com/joe12801/openstick-debian) project ships a
 UFI003 package, **but its own `flash.py` only writes `aboot`, `boot` and `rootfs` and keeps
 the dongle's existing partition table.** That assumes the dongle already has an OpenStick
@@ -100,7 +101,8 @@ Needs: Python 3.12, git, the Android SDK platform-tools, and
    pick `QHSUSB__BULK` → confirm the ID is `05C6 9008` → driver **WinUSB** → *Install Driver*.
    PyUSB/edl then sees it.
 5. **Run the installer:** `run.bat --board ufi003` (or `python main.py --board ufi003`).
-   It asks everything first (backup, action, then the [setup questions](#7-set-it-up-optional-one-step)),
+   It asks everything first (backup, action, fast or full flash, then the
+   [setup questions](#7-set-it-up-optional-one-step)),
    so the backup, flash and setup need no more answers.
    - Say **yes** to the backup. It writes `backups/ufi003_<timestamp>/` (plus `_<imei>` if known) with `full_emmc.bin`
      (a full clone, ~3.9 GB) and a `calibration/` sidecar folder. The run stops if the backup
@@ -152,7 +154,7 @@ run.bat --reset          # Windows: undoes the setup, no reflash
 ./run.sh --reset
 ```
 
-These need a git clone or the release ZIP, with the dongle on USB. Both accept `--dry-run`. If your PC has an old SSH identity saved for the dongle, they ask
+These need a git clone, with the dongle on USB. Both accept `--dry-run`. If your PC has an old SSH identity saved for the dongle, they ask
 whether you flashed it, then remove it. If you changed the login password, SSH asks for it
 twice. Answers are not remembered, so each question starts at its default. `--setup` without
 the desktop leaves an existing USB drive as it is.
@@ -219,8 +221,8 @@ The default is a full one. `--fast-flash` chooses fast without asking.
 **Use a full flash before you sell or give away a stick.** After a fast one, old files, such as
 saved Wi-Fi passwords, can remain in the space that was skipped.
 
-A fast flash skips only space that the file system marks as free and that is empty in the image,
-and only in `system`, `cache`, `userdata` and `rootfs`. Everything else, such as the boot chain,
+A fast flash skips only space that is empty in the image and that the file system either marks
+as free or does not reach, and only in `system`, `cache`, `userdata` and `rootfs`. Everything else, such as the boot chain,
 modem and calibration, is written in full. If a check fails, the stick is not restarted and stays in
 EDL mode, so you can flash again.
 

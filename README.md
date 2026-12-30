@@ -9,7 +9,7 @@ Cross-platform, minimal-action installation and flashing tool for the OpenStick 
 - **UZ801** (`UZ801` / `UZ801-V3`) — Qualcomm MSM8916 4G LTE USB Modem Dongle
 - **HMUF02** (`HMUF02` / `HMUF02-V05` / `zbx002` / `UF05`) — Qualcomm MSM8916 4G LTE Wi-Fi USB Modem Dongle
 - **HM-MIFIB** (`HM-MIFIB` / `MF800`) — Qualcomm MSM8916 4G LTE Mobile Wi-Fi Router with Battery & 128×128 LCD
-- **JZ08V51** (`JZ08V51` / `JZ08`) — Qualcomm MSM8916 4G LTE Mobile Wi-Fi Router with Battery & 128×128 ST7735S LCD
+- **JZ08V51** (`JZ08V51` / `JZ08`) — Qualcomm MSM8916 4G LTE Mobile Wi-Fi Router with Battery & 128×128 ST7735S LCD (no image is published in the releases yet)
 - **UFI003** (`UFI003_MB_V01` / `UFI003_MB_V02`) — Qualcomm MSM8916 4G LTE Wi-Fi USB Modem Dongle (image is built locally, see [UFI003](#ufi003-local-image))
 
 ### Device Identification: UZ801 vs. HMUF02-V05 (`zbx002`)
@@ -54,6 +54,8 @@ The script authors and contributors assume **no responsibility or liability** fo
 
 ### Option 1: Download Pre-Packaged ZIP (Recommended — No Git Needed)
 
+*This ZIP is the original project's: it has no UFI003 support, dongle setup or fast flash. For those, use Option 2.*
+
 1. Download [**openstick-installer.zip**](https://github.com/Basistiy/openstick-installer/releases/latest/download/openstick-installer.zip) from the [Latest Release](https://github.com/Basistiy/openstick-installer/releases/latest).
 2. Extract the downloaded `.zip` folder.
 3. Launch the installer for your operating system:
@@ -76,7 +78,7 @@ The script authors and contributors assume **no responsibility or liability** fo
 ### Option 2: Clone via Git
 
 ```bash
-git clone https://github.com/Basistiy/openstick-installer.git
+git clone https://github.com/theriseandfallofitall/openstick-installer.git
 cd openstick-installer
 ```
 
@@ -98,7 +100,7 @@ flowchart TD
     D -->|"Skip"| G["Use existing calibration/*.bin"]
     F --> I{"Board Type?"}
     G --> I
-    I -->|"[1-5] Official Boards"| J["Download image from GitHub Releases\n(UFI003: local dist/ package)"]
+    I -->|"[1-5] Official Boards"| J["Download image from GitHub Releases\n(UFI003 and JZ08V51: local dist/ package)"]
     I -->|"[6] Custom image"| K["Prompt user for custom image path\n(.bin, .img, or .zip)"]
     J --> L["Inject calibration/*.bin into raw image in-place\nFlash (full or fast) & reboot ('edl reset')"]
     K --> L
@@ -131,6 +133,7 @@ openstick-installer/
 │   ├── edl.py               # Qualcomm 9008 runner, GPT parser, sanitizer & flasher
 │   ├── edl_fast_helper.py   # Fast flash: writes and checks many parts in one EDL session
 │   ├── fast_flash.py        # Fast flash: finds the empty space to skip
+│   ├── fastboot.py          # Fastboot detection and reboot to EDL
 │   ├── network.py           # Post-flash network & SSH discovery
 │   ├── releases.py          # GitHub Releases downloader
 │   ├── style.py             # Terminal look: titles, colour, progress lines
@@ -171,7 +174,7 @@ Once the flashing process finishes and the device reboots:
    - Password: `openstick`
    - Stick IP: `192.168.4.1`
    - SSH Command: `ssh user@192.168.4.1`
-3. **HM-MIFIB (`MF800`) Built-In Hardware & LCD Tools**:
+3. **HM-MIFIB (`MF800`) and JZ08V51 Built-In Hardware & LCD Tools**:
    - `battery`: Show battery capacity %, voltage, and USB/battery power status.
    - `lcd-show <status|glosos|wave|on|off>` (or `lcd_ctl`): Control the 128×128 ST7735S color LCD and backlight (short-pressing the physical power button also toggles the screen).
    - `lte`: Query SIM card state, operator, signal strength, and LTE IP.
@@ -243,7 +246,7 @@ If an EDL operation is interrupted or immediately after a full dump completes, t
 
 ## UFI003 Local Image
 
-No UFI003 image is published in this repo's releases. Build it once, before plugging in the stick, from a git clone (the release ZIP does not include the build script):
+The installer cannot download a UFI003 image. Build it once, before plugging in the stick, from a git clone (the original project's release ZIP does not include the build script):
 
 ```bash
 python scripts/build_ufi003_image.py   # writes dist/openstick-ufi003-linux.zip
