@@ -2,11 +2,13 @@
 # Install the desktop and basic tools into a rootfs image, so the setup does not have to download
 # them. Runs on Linux as root, on ARM64 or with qemu-user-static:
 #   sudo sh scripts/add_packages_to_rootfs.sh rootfs.img
-# Only packages are added. Passwords, keys and services are still made on each dongle by the setup.
+# Besides the packages, only the first-start service in scripts/image/ is added: it gives each stick
+# its own SSH keys and machine id. Passwords and other services are still made by the setup.
 set -eu
 image=$1
 repo=$(cd "$(dirname "$0")/.." && pwd)
 . "$repo/scripts/dongle/packages.sh"
+. "$repo/scripts/image/first-boot-install.sh"
 packages="$(packages_for desktop) $(packages_for tools)"
 
 fsck() { e2fsck -fy "$1" || [ "$?" -le 1 ]; }
@@ -45,6 +47,9 @@ sed -i -E "s#^(deb [^ ]*//deb\.debian\.org/[^ ]* )stable(-[a-z]+)? #\1$codename\
 [ "$(ls "$root/lib/modules")" = "$modules" ] || { echo "The kernel modules changed; boot.img would not match." >&2; exit 1; }
 # shellcheck disable=SC2086
 in_root dpkg-query -W $packages
+
+install_first_boot "$root"
+check_first_boot "$root"
 
 # The reset removes what apt's history says the setup added. These packages belong to the image.
 rm -f "$root"/var/log/apt/* "$root/var/log/dpkg.log" "$root/usr/sbin/policy-rc.d" "$root/etc/resolv.conf"

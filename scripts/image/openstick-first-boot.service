@@ -1,0 +1,17 @@
+[Unit]
+Description=Give this stick its own SSH host keys and machine id
+ConditionPathExists=!/etc/ssh/openstick-own-host-keys
+# The root file system is writable by then. No network is needed.
+After=local-fs.target systemd-remount-fs.service systemd-random-seed.service
+# Order only: SSH waits for this, and still starts if it fails. With ssh.socket, the socket
+# may listen earlier, but the SSH server itself waits. (Before=ssh.socket would be a loop.)
+Before=ssh.service sshd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/openstick-first-boot
+# A hang must not keep SSH away for good
+TimeoutStartSec=3min
+
+[Install]
+WantedBy=multi-user.target

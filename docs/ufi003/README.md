@@ -195,13 +195,15 @@ extra fails, the rest still runs and the end says so.
 made Windows disconnect its own Wi-Fi. With "no" the dongle gives the PC an address only.
 Answer **yes** if you want to use it as a 4G modem over USB.
 
-**SSH keys and machine id.** The UFI003 image is a public download, so its SSH host keys and
-machine id are the same on every stick. After every flash through the installer, the setup step
-runs, even if you answer no to everything, and gives your stick its own (the new machine id is
-used from the next start). SSH then asks you to trust it again. This needs an SSH client on the
-PC; if the step did not finish, run `--setup`.
+**SSH keys and machine id.** The UFI003 image is a public download, so it starts with the same
+SSH host keys and machine id on every stick. Newly built images give each stick its own at first
+start, before SSH starts (the new machine id is fully in use from the next start). This is not
+yet tested on a real stick. Older images need the setup step: after every flash through the
+installer it runs, even if you answer no to everything, and does the same. SSH then asks you to
+trust the stick again. This needs an SSH client on the PC; if the step did not finish, run
+`--setup`.
 
-**If you flash the image another way,** change both by hand, on the dongle, then restart it:
+**If you flash an older image another way,** change both by hand, on the dongle, then restart it:
 
 ```bash
 sudo sh -c 'rm -f /etc/ssh/ssh_host_* /etc/machine-id /var/lib/dbus/machine-id &&
