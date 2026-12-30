@@ -31,8 +31,10 @@ it can only ask.
 
 **Tested:** on 2026-12-30 it made the same bytes as the Python installer from the real image and a real stick's modem data, and
 it installed Linux on one UFI003_MB_V02 from Chrome on Windows 11, in under 15 minutes: the stick booted with its own IMEI and its
-own SSH keys. **Not tested yet on a
-real stick:** the setup, fast flash, overwriting the whole stick, macOS, Linux, the full backup and putting the original system back.
+own SSH keys. The same day
+the stick also set itself up from the answers on the page: Wi-Fi, desktop and USB drive, with no failed services and the answers
+erased. **Not tested yet on a real stick:** the other extras, "Only change the settings", macOS, Linux, the full backup and putting
+the original system back.
 
 **What the real stick showed.** Its loader takes 16 KB at a time and reads at about 12 MB/s. Right after the loader starts, it can
 miss the first message, so the page opens the connection again and repeats its settings.
