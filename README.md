@@ -30,7 +30,7 @@ You need a **UFI003** stick, and **Chrome** or **Edge** on a computer. Open the
 3. **Choose what you want and install.** Pick a desktop, your Wi-Fi and a new password. The stick sets itself up the first
    time it starts.
 
-Flashing takes about 15 minutes. On Windows you install [one driver](docs/troubleshooting.md) first, and the page shows you how.
+Flashing takes about half an hour, or about 10 minutes with a fast flash. On Windows you install [one driver](docs/troubleshooting.md) first, and the page shows you how.
 
 > [!WARNING]
 > Flashing can break a stick for good. Make a backup first and keep it safe, on more than your computer if you can. It holds
