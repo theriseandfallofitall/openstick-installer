@@ -575,7 +575,7 @@ def handle_stock_recovery(
     # 1. Locate latest backup with full_emmc.bin
     backup_dir = edl.find_latest_valid_backup(PROJECT_ROOT, device.id, require_stock=True)
     if not backup_dir and not dry_run:
-        print("[-] No valid full_emmc.bin backup found in backups/.", file=sys.stderr)
+        print("[-] No valid backup of the stock Android firmware found in backups/.", file=sys.stderr)
         return False
 
     if dry_run and not backup_dir:
@@ -590,6 +590,26 @@ def handle_stock_recovery(
     if not ensure_device_in_edl(device, dry_run=dry_run):
         print("[-] Device must be in Qualcomm 9008 EDL mode to restore backup.", file=sys.stderr)
         return False
+
+    # Another stick's backup would give this one that stick's IMEI and radio data
+    imei = get_last_detected_imei()
+    if not dry_run:
+        saved_imei = edl.read_backup_imei(backup_dir)
+        if imei:
+            own_backup = edl.find_latest_valid_backup(PROJECT_ROOT, device.id, require_stock=True, imei=imei)
+            if not own_backup:
+                print(f"[-] The backups are from another stick, not this one (IMEI {imei}). Nothing was changed.", file=sys.stderr)
+                return False
+            if own_backup != backup_dir:
+                backup_dir, image_path = own_backup, own_backup / "full_emmc.bin"
+                print(f"[*] Using this stick's own backup instead: {backup_dir.name}")
+            elif saved_imei:
+                print("[+] The backup is from this stick (same IMEI).")
+        if not imei or not edl.read_backup_imei(backup_dir):
+            print(f"[!] Could not check that this backup is from this stick: {backup_dir.name}")
+            if sys.stdin.isatty() and not input("Is it from this stick? [y/N]: ").strip().lower().startswith("y"):
+                print("[-] Nothing was changed.")
+                return False
 
     # 3. Flash full backup image directly (no injection needed as it already has original calibration)
     flash_ok = edl.flash_raw_emmc_via_edl(

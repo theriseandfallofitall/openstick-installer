@@ -2,6 +2,7 @@
 
 import contextlib
 import os
+import json
 import re
 import shutil
 import struct
@@ -1653,11 +1654,13 @@ def find_latest_valid_backup(
     project_root: Path,
     device_id: str,
     require_stock: bool = False,
+    imei: Optional[str] = None,
 ) -> Optional[Path]:
     """
     Find the most recent valid backup directory containing an unsanitized full_emmc.bin.
-    Excludes release dump folders ('_release_') and, when require_stock=True,
-    prioritizes Stock Android backups (containing 'system' in GPT) over Linux dumps.
+    Excludes release dump folders ('_release_'). With require_stock=True only stock Android
+    backups count (containing 'system' in GPT), not Linux dumps. With an imei, backups known to be
+    from another stick are left out, and one known to be from this stick goes first.
     """
     backups_dir = project_root / "backups"
     if not backups_dir.exists():
@@ -1706,15 +1709,23 @@ def find_latest_valid_backup(
 
         valid_candidates.append(("system" in gpt, c))
 
-    if not valid_candidates:
-        return None
+    found = [c for is_stock_layout, c in valid_candidates if is_stock_layout or not require_stock]
+    if imei:
+        found = [c for c in found if read_backup_imei(c) in (None, imei)]
+        found.sort(key=lambda c: read_backup_imei(c) is None)  # keeps newest first otherwise
+    return found[0] if found else None
 
-    if require_stock:
-        for is_stock_layout, c in valid_candidates:
-            if is_stock_layout:
-                return c
 
-    return valid_candidates[0][1]
+def read_backup_imei(backup_dir: Path) -> Optional[str]:
+    """The IMEI of the stick a backup was taken from, if it was recorded."""
+    try:
+        imei = json.loads((backup_dir / "backup_info.json").read_text(encoding="utf-8")).get("imei")
+    except (OSError, ValueError, AttributeError):
+        imei = None
+    if imei:
+        return str(imei)
+    in_name = re.search(r"_(\d{15})$", backup_dir.name)
+    return in_name.group(1) if in_name else None
 
 
 # ---------------------------------------------------------------------------

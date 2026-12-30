@@ -208,6 +208,8 @@ Tailscale; the new machine id; the hotspot coming back after a failed join.
 
 - **Restore factory:** re-enter EDL and use the installer's *Restore Stock Backup* with the
   saved `full_emmc.bin`.
+  Only a backup of the stock Android firmware is used, and never one known to be from another
+  stick. If the installer cannot tell, it asks.
 - **If it won't boot / no ADB:** the button beside the SIM slot held while plugging in is the
   EDL fallback, so the dongle can almost always be re-flashed.
 
