@@ -1,5 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="440" height="76" viewBox="0 0 440 76" role="img" aria-label="Open the web flasher">
-  <rect x="1" y="1" width="438" height="74" rx="16" fill="#5ee9a9" stroke="#0b6e4f" stroke-width="2"/>
-  <text x="196" y="47" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="27" font-weight="700" fill="#0c1f18">Open the web flasher</text>
-  <path d="M362 38h30M380 26l12 12-12 12" fill="none" stroke="#0c1f18" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="150" viewBox="0 0 760 150" role="img" aria-label="Open the web flasher">
+  <rect x="2" y="2" width="756" height="146" rx="28" fill="#5ee9a9" stroke="#0b6e4f" stroke-width="4"/>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" fill="#0c1f18" text-anchor="middle">
+    <text x="340" y="73" font-size="50" font-weight="700">Open the web flasher</text>
+    <text x="340" y="114" font-size="25">Install Linux on your stick from this browser</text>
+  </g>
+  <path d="M640 75h66M680 47l28 28-28 28" fill="none" stroke="#0c1f18" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

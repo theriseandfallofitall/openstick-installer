@@ -2,15 +2,15 @@
   <img src="docs/images/banner.webp" alt="OpenStick: Debian Linux on a cheap 4G USB stick" width="100%">
 </p>
 
+<p align="center">
+  <a href="https://theriseandfallofitall.github.io/openstick-installer/"><img src="docs/images/button-web-flasher.svg" alt="Open the web flasher" width="760"></a>
+</p>
+
 <h1 align="center">OpenStick Installer</h1>
 
 <p align="center">
   Turn a cheap 4G USB stick into a small Linux computer, from your web browser.<br>
   The sticks are easy to find in southern Africa.
-</p>
-
-<p align="center">
-  <a href="https://theriseandfallofitall.github.io/openstick-installer/"><img src="docs/images/button-web-flasher.svg" alt="Open the web flasher" width="330"></a>
 </p>
 
 <p align="center">
