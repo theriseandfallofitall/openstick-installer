@@ -310,14 +310,14 @@ This zeroes out `modemst1`, `modemst2`, `fsg`, `fsc`, `persist`, `sec`, `misc`, 
 
 ## Credits
 
-This is a fork by **TROFIA** ([@theriseandfallofitall](https://github.com/theriseandfallofitall)) of [Basistiy/openstick-installer](https://github.com/Basistiy/openstick-installer).
+This is a fork by **TRAFOIA** ([@theriseandfallofitall](https://github.com/theriseandfallofitall)) of [Basistiy/openstick-installer](https://github.com/Basistiy/openstick-installer).
 
 **Contributors**
 
 - [Evgeny Basistiy](https://github.com/Basistiy): original author and maintainer.
 - [egor-denysenko](https://github.com/egor-denysenko): safer backup checks and clean EDL shutdown.
 - [crxssrazr93](https://github.com/crxssrazr93): image size check and read-back after flashing.
-- [TROFIA](https://github.com/theriseandfallofitall): UFI003 support, optional dongle setup, desktop, fast flash and the terminal look. Written with Claude (Anthropic). The wallpapers were made with Codex (OpenAI).
+- [TRAFOIA](https://github.com/theriseandfallofitall): UFI003 support, optional dongle setup, desktop, fast flash and the terminal look. Written with Claude (Anthropic). The wallpapers were made with Codex (OpenAI).
 
 **Projects it builds on**
 

@@ -56,7 +56,7 @@ def print_banner():
         "  '-------'---------------------------------------'"
     )
     credits = (
-        "  Fork by TROFIA   github.com/theriseandfallofitall\n"
+        "  Fork by TRAFOIA  github.com/theriseandfallofitall\n"
         "  Original by      Evgeny Basistiy, github.com/Basistiy/openstick-installer\n"
         "  Everyone else    see Credits in README.md"
     )
