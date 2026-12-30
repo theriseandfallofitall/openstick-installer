@@ -49,7 +49,8 @@ def watch_usb(cdc, limit, heard) -> None:
     cdc.read, cdc.write = watched_read, watched_write
 
 
-def transfer(firehose, plan, report=print, stall_seconds=STALL_SECONDS) -> bool:
+def transfer(firehose, plan, copy, report=print, stall_seconds=STALL_SECONDS) -> bool:
+    """Write and check the plan's regions. copy is a file name for what is read back."""
     pieces = [
         (start + done, min(CHUNK_SECTORS, count - done))
         for start, count in plan["regions"]
@@ -75,6 +76,15 @@ def transfer(firehose, plan, report=print, stall_seconds=STALL_SECONDS) -> bool:
             image.seek(start * 512)
             return image.read(count * 512).ljust(count * 512, b"\0")
 
+        def read_back(start, count):
+            # cmd_read_buffer would do, but fetches 512 bytes at a time: under 1 MB/s instead of 12
+            if os.path.exists(copy):
+                os.remove(copy)
+            if not firehose.cmd_read(0, start, count, copy, display=False):
+                return None
+            with open(copy, "rb") as data:
+                return data.read()
+
         for step in ("Write", "Check"):
             for start, count in pieces:
                 expected = content(start, count)
@@ -85,8 +95,7 @@ def transfer(firehose, plan, report=print, stall_seconds=STALL_SECONDS) -> bool:
                     if step == "Write":
                         ok = firehose.cmd_program_buffer(0, start, expected, display=False) and not errors
                     else:
-                        # After a rejected read, .data is not bytes and so never equal
-                        ok = firehose.cmd_read_buffer(0, start, count, display=False).data == expected
+                        ok = read_back(start, count) == expected
                 except Stalled:
                     ok, reason = False, f": no data from the stick for {stall_seconds:g} s, unplugged or stalled"
                 except Exception as err:
@@ -109,8 +118,9 @@ def main() -> None:
     from edlclient.Library.firehose_client import firehose_client
 
     def handle(self, _cmd, options):
-        with open(options["<filename>"], encoding="utf-8") as plan:
-            return transfer(self.firehose, json.load(plan), lambda text: print(text, flush=True))
+        name = options["<filename>"]
+        with open(name, encoding="utf-8") as plan:
+            return transfer(self.firehose, json.load(plan), name + ".copy", lambda text: print(text, flush=True))
 
     firehose_client.handle_firehose = handle
     edl.main(edl.args, __name__).run()

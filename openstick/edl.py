@@ -1567,8 +1567,8 @@ def _flash_fast(
     size = sum(count for _, count in regions) * SECTOR_SIZE
     print(f"\n[*] Fast flash: {size / 1e6:.0f} of {image_path.stat().st_size / 1e6:.0f} MB, then checking all of it...")
     print(f"    Empty space left as it is in: {', '.join(names)}")
-    # Written and read back, at 1.5 MB/s or better
-    timeout = max(2400, 2 * size // 1_500_000)
+    # Generous, as the helper itself stops when the stick goes quiet
+    timeout = max(2400, size // 500_000)
     with tempfile.TemporaryDirectory() as tmp:
         plan = Path(tmp) / "plan.json"
         plan.write_text(json.dumps({"image": str(image_path.resolve()), "regions": regions}), encoding="utf-8")

@@ -89,8 +89,9 @@ class FakeStick:
             self.flash[start * 512 : start * 512 + len(data)] = data
         return True
 
-    def cmd_read_buffer(self, _lun, start, count, display=True):
-        return types.SimpleNamespace(data=self.flash[start * 512 : (start + count) * 512])
+    def cmd_read(self, _lun, start, count, filename, display=True):
+        Path(filename).write_bytes(self.flash[start * 512 : (start + count) * 512])
+        return True
 
 
 class RejectsWrite(FakeStick):
@@ -103,13 +104,13 @@ class RejectsWrite(FakeStick):
 
 
 class RejectsRead(FakeStick):
-    def cmd_read_buffer(self, _lun, start, count, display=True):
-        return types.SimpleNamespace(data={"value": "NAK"})
+    def cmd_read(self, _lun, start, count, filename, display=True):
+        return b""
 
 
 class ShortRead(FakeStick):
-    def cmd_read_buffer(self, _lun, start, count, display=True):
-        return types.SimpleNamespace(data=super().cmd_read_buffer(_lun, start, count).data[:-512])
+    def cmd_read(self, _lun, start, count, filename, display=True):
+        return super().cmd_read(_lun, start, count - 1, filename)
 
 
 class Stalls(FakeStick):
@@ -119,7 +120,7 @@ class Stalls(FakeStick):
         super().__init__(size)
         self.cdc = types.SimpleNamespace(read=lambda: b"", write=lambda data: True)
 
-    def cmd_read_buffer(self, _lun, start, count, display=True):
+    def cmd_read(self, _lun, start, count, filename, display=True):
         while True:
             self.cdc.read()
 
@@ -141,7 +142,7 @@ class FastFlashCase(unittest.TestCase):
     def flash(self, regions, **kwargs):
         stick = FakeStick(self.image.stat().st_size, **kwargs)
         said = []
-        ok = edl_fast_helper.transfer(stick, {"image": str(self.image), "regions": regions}, said.append)
+        ok = edl_fast_helper.transfer(stick, {"image": str(self.image), "regions": regions}, str(self.image) + ".copy", said.append)
         return ok, stick.flash, said
 
 
@@ -230,7 +231,7 @@ class TestFlashing(FastFlashCase):
         self.image.write_bytes(os.urandom(MB))
         said = []
         stick = kind(MB)
-        ok = edl_fast_helper.transfer(stick, {"image": str(self.image), "regions": [[0, 2048]]}, said.append, **kwargs)
+        ok = edl_fast_helper.transfer(stick, {"image": str(self.image), "regions": [[0, 2048]]}, str(self.image) + ".copy", said.append, **kwargs)
         self.assertFalse(ok)
         self.assertTrue(said[-1].startswith("Error writing sectors 0+2048"), said)
         self.assertNotIn(edl_fast_helper.DONE, said)
@@ -259,7 +260,7 @@ class TestFlashing(FastFlashCase):
         library.mkdir(parents=True)
         (library / "firehose_client.py").write_text("class firehose_client:\n    pass\n")
         (tool / "edl.py").write_text(
-            "import sys, types\n"
+            "import sys\n"
             "from edlclient.Library.firehose_client import firehose_client\n"
             "args = sys.argv[1:]\n"
             "stick = bytearray(5 * 1024 * 1024)\n"
@@ -267,8 +268,9 @@ class TestFlashing(FastFlashCase):
             "    def cmd_program_buffer(self, lun, start, data, display):\n"
             "        stick[start * 512 : start * 512 + len(data)] = data\n"
             "        return True\n"
-            "    def cmd_read_buffer(self, lun, start, count, display):\n"
-            "        return types.SimpleNamespace(data=stick[start * 512 : (start + count) * 512])\n"
+            "    def cmd_read(self, lun, start, count, filename, display):\n"
+            "        open(filename, 'wb').write(stick[start * 512 : (start + count) * 512])\n"
+            "        return True\n"
             "class main:\n"
             "    def __init__(self, args, name):\n"
             "        self.ok = name == '__main__' and args[0] == 'wf'\n"
@@ -316,7 +318,7 @@ class TestFlashing(FastFlashCase):
 
     def test_the_time_limit_grows_with_what_is_planned(self):
         image = types.SimpleNamespace(resolve=lambda: "x", stat=lambda: types.SimpleNamespace(st_size=0))
-        for sectors, seconds in ((2048, 2400), (3909 * 10**6 // 512, 5211)):
+        for sectors, seconds in ((2048, 2400), (3909 * 10**6 // 512, 7817)):
             with patch.object(edl, "run_edl_command", return_value=True) as run, \
                     contextlib.redirect_stdout(io.StringIO()):
                 edl._flash_fast(image, ["helper"], None, [(0, sectors)], ["system"])
