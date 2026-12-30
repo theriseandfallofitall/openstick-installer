@@ -33,9 +33,10 @@
       <h2>Check your stick</h2>
       <p>Slide the cover off. The board must say <strong>UFI003_MB</strong>. Other sticks look the same outside, and this will
         break them.</p>
+      <p>Click a photo to make it larger.</p>
       <div class="photos">
-        <figure><img src="images/ufi003-closed.jpg" alt="A white USB stick with its cover on" loading="lazy"><figcaption>The stick</figcaption></figure>
-        <figure><img src="images/ufi003-board-button-side.jpg" alt="The circuit board, with the button beside the SIM slot" loading="lazy"><figcaption>The board name is at the top, the button at the top right</figcaption></figure>
+        <figure><button class="photo" aria-label="Make this photo larger"><img src="images/ufi003-closed.jpg" alt="A white USB stick with its cover on" loading="lazy"></button><figcaption>The stick</figcaption></figure>
+        <figure><button class="photo" aria-label="Make this photo larger"><img src="images/ufi003-board-button-side.jpg" alt="The circuit board, with the button beside the SIM slot" loading="lazy"></button><figcaption>The board name is at the top, the button at the top right</figcaption></figure>
       </div>
       <label class="check"><input type="checkbox" id="is-ufi003"> My board says UFI003_MB</label>
     </li>
@@ -101,6 +102,7 @@ sudo udevadm control --reload</pre>
   </section>
 
   <details id="log-box"><summary>Details for a bug report</summary><pre id="log"></pre></details>
+  <dialog id="large"><button aria-label="Close"><img alt=""></button></dialog>
 </main>
 <footer>
   <p>Nothing about you or your stick is sent anywhere: the work happens in your browser.</p>

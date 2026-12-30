@@ -241,6 +241,14 @@ async function flash(linux) {
   if (linux) $("done").scrollIntoView({ behavior: "smooth" });
 }
 
+for (const photo of document.querySelectorAll(".photo")) {
+  photo.addEventListener("click", () => {
+    const { src, alt } = photo.querySelector("img");
+    Object.assign($("large").querySelector("img"), { src, alt });
+    $("large").showModal();
+  });
+}
+$("large").addEventListener("click", () => $("large").close()); // anywhere, also beside the photo
 $("is-ufi003").addEventListener("change", refresh);
 $("connect").addEventListener("click", () => run(connect));
 $("backup-full").addEventListener("click", () => run(() => backUp(true)));

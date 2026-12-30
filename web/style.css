@@ -36,6 +36,12 @@ button {
   border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer;
 }
 button.plain { background: none; color: var(--accent); }
+button.photo, #large button { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; }
+button.photo { cursor: zoom-in; }
+#large { max-width: 96vw; max-height: 96vh; padding: 0; border: 0; border-radius: .5rem; background: none; }
+#large::backdrop { background: rgb(0 0 0 / .8); }
+#large button { cursor: zoom-out; }
+#large img { display: block; max-width: 96vw; max-height: 96vh; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 summary { cursor: pointer; padding: .3rem 0; }
 pre { overflow-x: auto; background: light-dark(#f1f4f5, #1e2528); padding: .75rem; border-radius: .5rem; font-size: .85rem; }
