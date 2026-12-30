@@ -52,7 +52,7 @@ export class Firehose {
         MemoryName: "eMMC", Verbose: 0, AlwaysValidate: 0, MaxDigestTableSizeInBytes: 2048,
         MaxPayloadSizeToTargetInBytes: this.payload, ZLPAwareHost: 1, SkipStorageInit: 0, SkipWrite: 0,
       });
-      const answer = await this.#response(5000);
+      const answer = await this.#response(15000);
       const size = Number(answer.MaxPayloadSizeToTargetInBytes) || this.payload;
       const smaller = size >= SECTOR && size < this.payload;
       if (smaller) this.payload = size - (size % SECTOR);

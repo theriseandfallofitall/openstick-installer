@@ -9,6 +9,7 @@ export class UsbLink {
     this.device = device;
     this.pending = null; // a read that has not finished: WebUSB cannot cancel one, so the next read takes it
     this.rest = new Uint8Array(0);
+    this.opened = false;
   }
 
   async open() {
@@ -21,6 +22,7 @@ export class UsbLink {
     this.in = bulk("in").endpointNumber;
     this.out = bulk("out").endpointNumber;
     await this.device.claimInterface(usbInterface.interfaceNumber);
+    this.opened = true;
   }
 
   async close() {

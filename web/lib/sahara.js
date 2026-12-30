@@ -9,7 +9,7 @@ const words = (...values) => new Uint8Array(new Uint32Array(values).buffer); // 
 export async function startLoader(link, loader, timeout = 5000) {
   let packet;
   try {
-    packet = await link.receive(1500);
+    packet = await link.receive(3000);
   } catch (error) {
     if (error instanceof TimeoutError) return false;
     throw error;

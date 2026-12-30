@@ -103,6 +103,28 @@ describe("web flasher", { concurrency: true }, () => {
     equal(stick.storage, before, "restored");
   });
 
+  test("a failed read is not taken for bad modem data", async () => {
+    const { stick, firehose } = await start(stock());
+    const { table } = await flasher.inspect(firehose);
+    stick.unplugged = true;
+    await assert.rejects(flasher.readCalibration(firehose, table), (e) => !(e instanceof flasher.CalibrationError));
+    const blank = stock();
+    const { start: first, count } = parseTable(blank).parts.get("modemst1");
+    blank.fill(0, first * SECTOR, (first + count) * SECTOR);
+    const other = await start(blank);
+    await assert.rejects(flasher.readCalibration(other.firehose, parseTable(blank)), flasher.CalibrationError);
+  });
+
+  test("the test write changes nothing, and shows when writing fails", async () => {
+    const before = stock();
+    const { stick, firehose } = await start(before.slice());
+    await flasher.testWrite(firehose);
+    equal(stick.storage, before, "after a good test");
+    stick.unplugAt = 1048576;
+    await assert.rejects(flasher.testWrite(firehose), /disconnected/);
+    equal(stick.storage, before, "after a failed test");
+  });
+
   test("another stick's backup does not replace this stick's own modem data", async () => {
     const [before, other] = [stock(), makeDisk(STICK, lay([["boot", 64], ...UNIQUE.toReversed(), ["system", 9000]], 2048), byte(50))];
     const { stick, firehose } = await start(before.slice());

@@ -23,12 +23,15 @@ export async function inspect(firehose) {
   return { table, sectors: table?.sectors ?? null, isLinux: Boolean(table?.parts.has("rootfs")) };
 }
 
+/** The modem data itself is bad, which is not the same as a read that failed. */
+export class CalibrationError extends Error {}
+
 function checkCalibration(files) {
   for (const name of CALIBRATION) {
     const bytes = files.get(name);
-    if (!bytes?.length) throw new Error(`The modem data is not complete: ${name} is missing.`);
+    if (!bytes?.length) throw new CalibrationError(`The modem data is not complete: ${name} is missing.`);
     if (name !== MAY_BE_BLANK && bytes.every((byte) => byte === 0)) {
-      throw new Error(`The modem data is not usable: ${name} is empty.`);
+      throw new CalibrationError(`The modem data is not usable: ${name} is empty.`);
     }
   }
   return files;
@@ -188,6 +191,14 @@ const same = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[
 /** Read the source to its end, so that damage shows before anything is written. */
 export async function checkSource(source, progress = () => {}) {
   for await (const { at, bytes } of pieces(source)) progress(at + bytes.length, source.end);
+}
+
+/** Write the first 2 MB of the stick back to it, to see that writing works before anything is replaced. */
+export async function testWrite(firehose) {
+  const count = (2 * MIB) / SECTOR;
+  const before = await firehose.readAll(0, count);
+  await firehose.write(0, before);
+  if (!same(await firehose.readAll(0, count), before)) throw new Error("The stick did not keep what was written.");
 }
 
 /**

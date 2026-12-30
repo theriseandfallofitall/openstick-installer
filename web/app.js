@@ -5,6 +5,8 @@ const $ = (id) => document.getElementById(id);
 const state = { firehose: null, link: null, sectors: null, calibration: null, original: null, own: null, saved: false, busy: false };
 let manifest = null;
 
+class Cancelled extends Error {}
+
 function log(line) {
   $("log").textContent += `${new Date().toISOString().slice(11, 19)}  ${line}\n`;
 }
@@ -32,13 +34,21 @@ function progressOf(label) {
 }
 
 function refresh() {
-  const { busy, firehose, saved, sectors } = state;
+  const { busy, firehose, saved } = state;
   $("connect").disabled = busy || !navigator.usb || !$("is-ufi003").checked;
-  $("backup-full").disabled = $("backup-small").disabled = busy || !firehose || !state.calibration || !sectors;
+  $("backup-full").disabled = $("backup-small").disabled = busy || !firehose || !state.own;
   $("backup-open").disabled = busy || !firehose;
   $("flash-linux").disabled = $("flash-original").disabled = busy || !firehose || !saved;
   $("backup-step").classList.toggle("later", !firehose);
   $("flash-step").classList.toggle("later", !saved);
+}
+
+let awake = null;
+async function keepAwake() { // the browser drops this whenever the page is hidden
+  if (!state.busy || document.visibilityState !== "visible") return;
+  const lock = await navigator.wakeLock?.request("screen").catch(() => null);
+  if (state.busy) awake = lock;
+  else await lock?.release();
 }
 
 /** Run one step: one at a time, with the computer kept awake and errors shown. */
@@ -46,18 +56,19 @@ async function run(job) {
   if (state.busy) return;
   state.busy = true;
   refresh();
-  const awake = await navigator.wakeLock?.request("screen").catch(() => null);
+  await keepAwake();
   try {
     await job();
   } catch (error) {
-    if (error.name === "AbortError") show("Nothing was chosen.");
+    if (error instanceof Cancelled) show("Nothing was chosen.");
     else {
       log(`${error.name}: ${error.message}`);
       show(error.message, { error: true });
     }
   } finally {
-    await awake?.release();
     state.busy = false;
+    await awake?.release();
+    awake = null;
     refresh();
   }
 }
@@ -72,7 +83,7 @@ function pickFile(accept) {
   return new Promise((resolve, reject) => {
     const input = Object.assign(document.createElement("input"), { type: "file", accept });
     input.onchange = () => resolve(input.files[0]);
-    input.oncancel = () => reject(new DOMException("", "AbortError"));
+    input.oncancel = () => reject(new Cancelled());
     input.click();
   });
 }
@@ -106,21 +117,36 @@ async function connect() {
     firehose = await flasher.connect(state.link, loader, log);
   } catch (error) {
     await state.link.close();
-    if (["SecurityError", "NetworkError"].includes(error.name)) {
+    if (!state.link.opened && ["SecurityError", "NetworkError"].includes(error.name)) {
       log(`${error.name}: ${error.message}`);
       for (const id of ["windows", "linux"]) $(id).open = navigator.userAgent.toLowerCase().includes(id);
       throw new Error("The computer does not let the browser use the stick. Follow the driver step above, then try again.");
     }
-    throw new Error(`${error.message} Unplug the stick, plug it in again with the button held, then click Connect.`);
+    throw reconnect(error);
   }
+  try {
+    await look(firehose);
+  } catch (error) {
+    await disconnect();
+    throw reconnect(error);
+  }
+}
+
+const reconnect = (error) => {
+  log(`${error.name}: ${error.message}`);
+  return new Error(`The connection to the stick failed. Nothing on it has changed. Unplug it, plug it in again with the button held, then click Connect. (${error.message})`);
+};
+
+async function look(firehose) {
   const { table, sectors, isLinux } = await flasher.inspect(firehose);
   log(`storage: ${sectors} sectors, parts: ${table ? [...table.parts.keys()].join(" ") : "none"}`);
   Object.assign(state, { firehose, sectors });
-  if (!table) return show("Connected. An earlier flash of this stick did not finish. In step 3, choose the backup you saved of this stick.");
+  if (!table) return show("Connected, but this stick has no usable partition table. That is normal after a flash that did not finish. In step 3, choose the backup you saved of this stick.");
   show("Reading the modem data…");
   try {
     state.own = state.calibration = await flasher.readCalibration(firehose, table);
   } catch (error) {
+    if (!(error instanceof flasher.CalibrationError)) throw error;
     log(error.message);
     return show("Connected, but the modem data on this stick is not usable. In step 3, choose a backup you have of this stick.", { error: true });
   }
@@ -131,7 +157,8 @@ async function connect() {
 }
 
 async function backUp(full) {
-  const handle = await window.showSaveFilePicker({ suggestedName: full ? "ufi003-full-backup.bin" : "ufi003-modem-data.zip" });
+  const handle = await window.showSaveFilePicker({ suggestedName: full ? "ufi003-full-backup.bin" : "ufi003-modem-data.zip" })
+    .catch((error) => { throw error.name === "AbortError" ? new Cancelled() : error; });
   const file = await handle.createWritable();
   let checksum;
   try {
@@ -220,6 +247,14 @@ async function flash(linux) {
       throw error;
     }
   }
+  show("Testing that the stick can be written…");
+  try {
+    await flasher.testWrite(state.firehose);
+  } catch (error) {
+    await disconnect();
+    log(`${error.name}: ${error.message}`);
+    throw new Error(`${error.message} The page stopped at a test, before it replaced anything. Unplug the stick, plug it in with the button held, and connect again.`);
+  }
   const key = await keyOf(state.calibration);
   remember([...new Set([...unfinished(), key])]);
   const progress = { write: progressOf("Writing"), check: null };
@@ -256,6 +291,7 @@ $("backup-small").addEventListener("click", () => run(() => backUp(false)));
 $("backup-open").addEventListener("click", () => run(openBackup));
 $("flash-linux").addEventListener("click", () => run(() => flash(true)));
 $("flash-original").addEventListener("click", () => run(() => flash(false)));
+document.addEventListener("visibilitychange", keepAwake);
 addEventListener("beforeunload", (event) => state.busy && event.preventDefault());
 navigator.usb?.addEventListener("disconnect", ({ device }) => {
   if (device !== state.link?.device || !state.firehose || state.busy) return;
