@@ -253,7 +253,7 @@ async function flash(linux) {
   } catch (error) {
     await disconnect();
     log(`${error.name}: ${error.message}`);
-    throw new Error(`${error.message} The page stopped at a test, before it replaced anything. Unplug the stick, plug it in with the button held, and connect again.`);
+    throw new Error(`${error.message} The page stopped at a test, before it installed anything. Unplug the stick, plug it in with the button held, and connect again.`);
   }
   const key = await keyOf(state.calibration);
   remember([...new Set([...unfinished(), key])]);
