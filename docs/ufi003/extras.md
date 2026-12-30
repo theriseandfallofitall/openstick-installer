@@ -16,7 +16,7 @@ Basic tools, security updates, NetSurf, Samba and Tailscale have been installed 
 | Extra | What you get |
 | --- | --- |
 | Basic tools (default) | `htop`, `tmux`, `git`, `curl`, `nano`, `rsync` |
-| Automatic security updates | `unattended-upgrades`, run daily |
+| Automatic security updates | `unattended-upgrades`, run daily; a shutdown does not wait for a running update |
 | Shared folder (Samba) | `/home/user/Shared` on your network |
 | Tailscale | reach the dongle from anywhere (needs an account) |
 | NetSurf | a light web browser; offered only with the [desktop](desktop.md) |

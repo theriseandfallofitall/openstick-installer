@@ -131,8 +131,9 @@ Needs: Python 3.12, git, the Android SDK platform-tools, and
      contains that dongle's unique modem data (do not share it).
    - Choose **Install Linux**. The installer fits the image to this dongle, injects its
      calibration, flashes, reads back to verify, and reboots.
-   - Flashing, backup and read-back show a percentage bar with an estimated time left
-     (unpacking the image has one too). On the test PC a 3.9 GB flash was estimated at about 27 minutes.
+   - Flashing and backup show a percentage bar with an estimated time left, and the check after a
+     full flash counts its parts. On the test PC a full stock restore took about 22 minutes,
+     menus and check included.
    - A failed install, setup or restore ends with an error code.
 6. **After boot:** the dongle appears as a USB network adapter. `ssh user@192.168.5.1`
    (password `1` unless you chose another in setup; `sudo su` for root). Wi-Fi fallback SSID
@@ -222,7 +223,8 @@ install finishing after the connection was cut, a second run being refused meanw
 `--reset`, and everything returning after a restart.
 
 TODO-VERIFY: a Linux PC or a Mac; using the dongle for the PC's internet; signing in to
-Tailscale; the new machine id; the hotspot coming back after a failed join.
+Tailscale; the new machine id; the hotspot coming back after a failed join; background updates
+waiting until the setup has finished.
 
 ### Fast or full flash
 
