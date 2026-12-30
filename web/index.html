@@ -16,10 +16,18 @@
   <a href="https://github.com/theriseandfallofitall/openstick-installer">Source code on GitHub</a>
 </header>
 <main>
-  <h1>Turn a cheap 4G stick into a small Linux computer</h1>
-  <p>UFI003 sticks are sold cheaply as 4G Wi-Fi dongles, and are easy to find in southern Africa. Inside is a
-    small computer with a 4G modem, Wi-Fi and 4 GB of storage. This page puts Debian Linux on it. There is
-    nothing to install, except one driver on Windows.</p>
+  <section class="hero">
+    <div>
+      <h1>Turn a cheap 4G stick into a small Linux computer</h1>
+      <p>UFI003 sticks are sold cheaply as 4G Wi-Fi dongles, and are easy to find in southern Africa. Inside is a small
+        computer with a 4G modem, Wi-Fi and 4 GB of storage.</p>
+      <p>This page puts Debian Linux on it, joins your Wi-Fi and gives it a desktop. There is nothing to install, except
+        one driver on Windows.</p>
+      <a class="button" href="#steps">Start</a>
+    </div>
+    <figure><button class="photo" aria-label="Make this picture larger"><img src="images/desktop-menu.png" alt="The desktop of the stick, with its start menu open" width="1280" height="720"></button>
+      <figcaption>The stick's own desktop, in your browser</figcaption></figure>
+  </section>
   <p class="warning"><strong>Test version.</strong> It has worked on one real stick, from Windows. Flashing can break a
     stick for good, and you do it at your own risk. The
     <a href="https://github.com/theriseandfallofitall/openstick-installer#quick-start">installer for your computer</a> has been tested.</p>
@@ -73,11 +81,50 @@ sudo udevadm control --reload</pre>
       <button id="backup-small" class="plain">Save only the modem data (100 MB)</button>
       <button id="backup-open" class="plain">Use a backup I have of this stick</button>
     </li>
+    <li>
+      <h2>Choose what it does</h2>
+      <p>The same choices as in the installer. The stick sets itself up when it starts.</p>
+      <div id="setup">
+        <label class="check"><input type="checkbox" id="wifi" checked> Join your Wi-Fi</label>
+        <div class="more" data-for="wifi">
+          <p>This turns off the stick's own hotspot. It needs a 2.4 GHz network.</p>
+          <label>Wi-Fi name <input id="ssid" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label>Wi-Fi password <input id="wifi-password" type="password" autocomplete="off"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="desktop" checked> Light desktop, viewed in this computer's browser</label>
+        <div class="more" data-for="desktop">
+          <div class="photos">
+            <figure><button class="photo" aria-label="Make this picture larger"><img src="images/desktop.png" alt="The empty desktop" loading="lazy" width="1280" height="720"></button></figure>
+            <figure><button class="photo" aria-label="Make this picture larger"><img src="images/desktop-apps.png" alt="The desktop with a terminal and the file manager open" loading="lazy" width="1280" height="720"></button></figure>
+          </div>
+          <label class="check"><input type="checkbox" id="drive" checked> Show a small USB drive with “Open Desktop” on it</label>
+          <div data-for="drive"><label>Name of the drive <input id="drive-name" value="OPENSTICK" maxlength="11" autocomplete="off" spellcheck="false"></label></div>
+          <label class="check"><input type="checkbox" id="browser"> Light web browser on the desktop (NetSurf)</label>
+        </div>
+        <label class="check"><input type="checkbox" id="updates" checked> Automatic security updates</label>
+        <label class="check"><input type="checkbox" id="samba"> Shared folder for your network (Samba)</label>
+        <div class="more" data-for="samba"><label>Password for the shared folder <input id="samba-password" type="password" autocomplete="new-password"></label></div>
+        <label class="check"><input type="checkbox" id="tailscale"> Tailscale: reach the stick from anywhere (needs an account)</label>
+        <label class="check"><input type="checkbox" id="share"> Give this computer internet through the stick</label>
+        <div class="more" data-for="share"><p>This computer may then stop using its own Wi-Fi while the stick is plugged in.</p></div>
+        <label class="check"><input type="checkbox" id="login" checked> New login password</label>
+        <div class="more" data-for="login">
+          <label>Password for the user “user” <input id="login-password" type="password" autocomplete="new-password"></label>
+          <p>Without this it is 1, which everyone knows.</p>
+        </div>
+        <label class="check"><input type="checkbox" id="show-passwords"> Show the passwords</label>
+        <p id="needs-internet" class="warning" hidden>Updates, the shared folder, Tailscale and the web browser are downloaded by
+          the stick. Without your Wi-Fi it needs a SIM card with data.</p>
+      </div>
+    </li>
     <li id="flash-step" class="later">
       <h2>Flash</h2>
       <p>Everything on the stick is replaced. It takes about 15 minutes. Keep the stick plugged in, this page open and the computer
         awake.</p>
+      <div id="fast-choice"><label class="check"><input type="checkbox" id="fast"> Fast flash: skip empty space</label>
+        <p>What was on the stick before can then still be recovered from it. Leave this off if you will sell it or give it away.</p></div>
       <button id="flash-linux">Install Linux</button>
+      <button id="settings-only" class="plain" hidden>Only change the settings of step 4</button>
       <button id="flash-original" class="plain">Put the original system back</button>
       <p id="own-file" hidden>The image cannot be downloaded from here. Get <strong>openstick-ufi003-linux.zip</strong> from the
         <a href="https://github.com/theriseandfallofitall/openstick-installer/releases">releases page</a>, then click Install Linux and choose it.</p>
@@ -91,14 +138,19 @@ sudo udevadm control --reload</pre>
 
   <section id="done" hidden>
     <h2>Linux is on your stick</h2>
-    <p>Unplug it, plug it in normally and wait two minutes. Then use one of these:</p>
+    <p>Unplug it and plug it in normally.</p>
+    <div id="done-setup">
+      <p>It now sets itself up. This takes a few minutes, and longer if it has to download something. <strong>Leave it plugged in.</strong></p>
+      <p id="done-desktop"><strong>Desktop:</strong> a USB drive named <strong id="done-drive"></strong> appears. Open it and
+        double-click “Open Desktop” for your computer.</p>
+      <p id="done-wifi"><strong>Wi-Fi:</strong> it joins <strong id="done-ssid"></strong>. If that does not work, its own hotspot
+        comes back. Connect the stick in flash mode again and use “Only change the settings”.</p>
+    </div>
     <ul>
-      <li>Over USB: <code>ssh user@192.168.5.1</code>, password <code>1</code></li>
-      <li>Over Wi-Fi: network <code>Openstick</code>, password <code>openstick</code></li>
+      <li>Over USB: <code>ssh user@192.168.5.1</code>. The password is <span id="done-password"></span>.</li>
+      <li id="done-hotspot">Over Wi-Fi: network <code>Openstick</code>, password <code>openstick</code></li>
     </ul>
-    <p><strong>Everyone knows these passwords, so change both.</strong> The installer's
-      <a href="https://github.com/theriseandfallofitall/openstick-installer/blob/HEAD/docs/ufi003/README.md">setup</a> can do that, and can
-      also join your Wi-Fi and add a desktop.</p>
+    <p id="done-warning"><strong>Everyone knows this password, so change it.</strong></p>
   </section>
 
   <details id="log-box"><summary>Details for a bug report</summary><pre id="log"></pre></details>

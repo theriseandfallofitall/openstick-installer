@@ -1,8 +1,9 @@
 import * as flasher from "./lib/flasher.js";
+import { checkAnswers, setupBlock } from "./lib/setup.js";
 import { EDL_FILTER, UsbLink } from "./lib/usb.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { firehose: null, link: null, sectors: null, calibration: null, original: null, own: null, saved: false, busy: false };
+const state = { firehose: null, link: null, sectors: null, calibration: null, original: null, own: null, saved: false, canChange: false, busy: false };
 let manifest = null;
 
 class Cancelled extends Error {}
@@ -39,6 +40,8 @@ function refresh() {
   $("backup-full").disabled = $("backup-small").disabled = busy || !firehose || !state.own;
   $("backup-open").disabled = busy || !firehose;
   $("flash-linux").disabled = $("flash-original").disabled = busy || !firehose || !saved;
+  $("settings-only").hidden = !state.canChange;
+  $("settings-only").disabled = busy || !firehose;
   $("backup-step").classList.toggle("later", !firehose);
   $("flash-step").classList.toggle("later", !saved);
 }
@@ -49,6 +52,53 @@ async function keepAwake() { // the browser drops this whenever the page is hidd
   const lock = await navigator.wakeLock?.request("screen").catch(() => null);
   if (state.busy) awake = lock;
   else await lock?.release();
+}
+
+/** What was chosen in step 4, or null if nothing was. */
+function answersFromPage() {
+  const on = (id) => $(id).checked;
+  const desktop = on("desktop");
+  const extras = ["updates", "samba", "tailscale", "browser"].filter((name) => on(name) && (name !== "browser" || desktop));
+  const drive = desktop && on("drive");
+  const answers = {
+    ssid: on("wifi") ? $("ssid").value : null,
+    wifi_password: on("wifi") ? $("wifi-password").value : "",
+    desktop,
+    drive,
+    drive_name: drive ? $("drive-name").value.trim().toUpperCase() || "OPENSTICK" : "OPENSTICK",
+    share: on("share"),
+    login_password: on("login") ? $("login-password").value : null,
+    extras,
+    samba_password: extras.includes("samba") ? $("samba-password").value : "",
+  };
+  checkAnswers(answers);
+  return answers;
+}
+
+const anything = (answers) => answers.ssid || answers.desktop || answers.share || answers.login_password || answers.extras.length;
+
+/** Show the fields that belong to what is ticked. */
+function refreshSetup() {
+  for (const box of document.querySelectorAll("[data-for]")) box.hidden = !$(box.dataset.for).checked;
+  for (const id of ["ssid", "wifi-password", "samba-password", "login-password"]) {
+    if (id !== "ssid") $(id).type = $("show-passwords").checked ? "text" : "password";
+  }
+  $("needs-internet").hidden = $("wifi").checked || !["updates", "samba", "tailscale", "browser"].some((id) => $(id).checked);
+}
+
+/** Tell what happens next, for what was chosen. */
+function showDone(answers) {
+  const set = Boolean(anything(answers));
+  $("done").hidden = false;
+  $("done-setup").hidden = !set;
+  $("done-desktop").hidden = !answers.drive;
+  $("done-drive").textContent = answers.drive_name;
+  $("done-wifi").hidden = !answers.ssid;
+  $("done-ssid").textContent = answers.ssid ?? "";
+  $("done-hotspot").hidden = Boolean(answers.ssid);
+  $("done-password").textContent = answers.login_password ? "the one you chose" : "1";
+  $("done-warning").hidden = Boolean(answers.login_password);
+  $("done").scrollIntoView({ behavior: "smooth" });
 }
 
 /** Run one step: one at a time, with the computer kept awake and errors shown. */
@@ -95,7 +145,7 @@ const remember = (keys) => localStorage.setItem("unfinished", JSON.stringify(key
 
 async function disconnect() {
   await state.link?.close();
-  Object.assign(state, { firehose: null, link: null, saved: false });
+  Object.assign(state, { firehose: null, link: null, saved: false, canChange: false });
 }
 
 async function connect() {
@@ -142,6 +192,7 @@ async function look(firehose) {
   log(`storage: ${sectors} sectors, parts: ${table ? [...table.parts.keys()].join(" ") : "none"}`);
   Object.assign(state, { firehose, sectors });
   if (!table) return show("Connected, but this stick has no usable partition table. That is normal after a flash that did not finish. In step 3, choose the backup you saved of this stick.");
+  state.canChange = isLinux && (await flasher.readyForSetup(firehose));
   show("Reading the modem data…");
   try {
     state.own = state.calibration = await flasher.readCalibration(firehose, table);
@@ -230,10 +281,22 @@ async function linuxImage() {
   return new Blob(parts);
 }
 
+async function changeSettings() {
+  const answers = answersFromPage();
+  await flasher.writeSetup(state.firehose, await setupBlock(answers));
+  await state.firehose.restart().catch((error) => log(`restart: ${error.message}`));
+  await disconnect();
+  show("Done. The stick uses the new settings at its next start.");
+  showDone(answers);
+}
+
 async function flash(linux) {
-  let source;
+  let [source, answers] = [null, null];
   if (linux) {
-    source = await flasher.linuxSource(await linuxImage(), state.calibration, state.sectors);
+    answers = answersFromPage();
+    const setup = anything(answers) ? await setupBlock(answers) : null;
+    const empty = $("fast").checked ? manifest?.empty ?? [] : [];
+    source = await flasher.linuxSource(await linuxImage(), state.calibration, state.sectors, { setup, empty });
     await flasher.checkSource(source, progressOf("Checking the image"));
   } else {
     state.original ??= await pickFile(".bin");
@@ -272,8 +335,7 @@ async function flash(linux) {
   await state.firehose.restart().catch((error) => log(`restart: ${error.message}`)); // it is unplugged next anyway
   await disconnect();
   show(linux ? "Done. Everything was written and checked." : "Done. The original system is back. Unplug the stick and plug it in normally.");
-  $("done").hidden = !linux;
-  if (linux) $("done").scrollIntoView({ behavior: "smooth" });
+  if (linux) showDone(answers);
 }
 
 for (const photo of document.querySelectorAll(".photo")) {
@@ -290,6 +352,9 @@ $("backup-full").addEventListener("click", () => run(() => backUp(true)));
 $("backup-small").addEventListener("click", () => run(() => backUp(false)));
 $("backup-open").addEventListener("click", () => run(openBackup));
 $("flash-linux").addEventListener("click", () => run(() => flash(true)));
+$("settings-only").addEventListener("click", () => run(changeSettings));
+$("setup").addEventListener("change", refreshSetup);
+refreshSetup();
 $("flash-original").addEventListener("click", () => run(() => flash(false)));
 document.addEventListener("visibilitychange", keepAwake);
 addEventListener("beforeunload", (event) => state.busy && event.preventDefault());
@@ -308,4 +373,5 @@ try {
   log(`image: ${manifest.name}, ${manifest.size} bytes`);
 } catch {
   $("own-file").hidden = false;
+  $("fast-choice").hidden = true; // the list of free space comes with the image
 }

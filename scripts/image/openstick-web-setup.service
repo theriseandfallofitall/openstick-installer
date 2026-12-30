@@ -1,0 +1,12 @@
+[Unit]
+Description=Set this stick up with the answers from the web flasher
+# Order only: without a network the setup still does what it can
+After=openstick-first-boot.service NetworkManager.service ssh.service usb-gadget.service
+
+[Service]
+# Not oneshot: the setup starts and stops other services, and the start must not wait for it
+Type=exec
+ExecStart=/usr/local/sbin/openstick-web-setup
+
+[Install]
+WantedBy=multi-user.target

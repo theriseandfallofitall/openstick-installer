@@ -4,6 +4,7 @@ import { deflateRawSync } from "node:zlib";
 import * as flasher from "../../web/lib/flasher.js";
 import { SECTOR } from "../../web/lib/firehose.js";
 import { crc32, parseTable } from "../../web/lib/partitions.js";
+import { SETUP_SECTOR, setupBlock } from "../../web/lib/setup.js";
 import { UsbLink } from "../../web/lib/usb.js";
 import { listZip, makeZip, openZipFile } from "../../web/lib/zip.js";
 import { FakeStick, makeDisk } from "./fake-stick.js";
@@ -87,6 +88,38 @@ describe("web flasher", { concurrency: true }, () => {
       assert.ok(stick.restarted);
     });
   }
+
+  test("the setup answers and a fast flash", async () => {
+    // Like the real image, with nothing before the first partition
+    const image = makeDisk(18000, lay([...UNIQUE, ["boot", 64], ["rootfs", 10000]], 4096), byte(99));
+    image.fill(0, 34 * SECTOR, 4096 * SECTOR);
+    const { start: root } = parseTable(image).parts.get("rootfs");
+    const answers = { ssid: "Home", wifi_password: "12345678", desktop: true, drive: true, drive_name: "OPENSTICK", share: false, login_password: "x", extras: [], samba_password: "" };
+    const setup = await setupBlock(answers);
+    const { stick, firehose } = await start(stock());
+    const { table } = await flasher.inspect(firehose);
+    const calibration = await flasher.readCalibration(firehose, table);
+    await assert.rejects(flasher.linuxSource(zipOf(image), calibration, STICK, { setup }), /too old/);
+    await assert.rejects(flasher.writeSetup(firehose, setup), /too old/);
+
+    image.set(new TextEncoder().encode("OPENSTICK-SETUP-READY-1\n"), SETUP_SECTOR * SECTOR);
+    const first = Math.ceil(root / 2048) * 2048 + 2048;
+    const empty = [[first, 4096]];
+    image.fill(0, first * SECTOR, (first + 4096) * SECTOR);
+    image[(first + 2048) * SECTOR + 9] = 7; // the list is wrong here: this must be written
+    stick.storage.fill(0xee, first * SECTOR, (first + 4096) * SECTOR);
+    const source = await flasher.linuxSource(zipOf(image), calibration, STICK, { setup, empty });
+    await flasher.checkSource(source);
+    await flasher.flash(firehose, source);
+    const at = SETUP_SECTOR * SECTOR;
+    equal(stick.storage.slice(at, at + setup.length), setup, "answers");
+    assert.equal(stick.storage[(first + 2048) * SECTOR + 9], 7);
+    assert.equal(stick.storage[first * SECTOR], 0xee, "empty space was skipped");
+
+    const other = await setupBlock({ ...answers, ssid: "Other" });
+    await flasher.writeSetup(firehose, other);
+    equal(stick.storage.slice(at, at + other.length), other, "new answers");
+  });
 
   test("a full backup puts the stick back exactly", async () => {
     const before = stock();

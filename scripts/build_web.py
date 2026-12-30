@@ -13,11 +13,28 @@ import hashlib
 import json
 import shutil
 import sys
+import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PHOTOS = ("ufi003-closed.jpg", "ufi003-board-button-side.jpg")
+sys.path.insert(0, str(ROOT))
+
+from openstick.edl import parse_gpt_from_raw_image  # noqa: E402
+from openstick.fast_flash import regions_to_write  # noqa: E402
+
+PHOTOS = ("ufi003-closed.jpg", "ufi003-board-button-side.jpg", "desktop.png", "desktop-menu.png", "desktop-apps.png")
 PART_SIZE = 90_000_000
+
+
+def empty_space(image: Path) -> list:
+    """[first sector, count] of what a fast flash leaves out, worked out as the installer does."""
+    with tempfile.TemporaryDirectory(dir=image.parent) as tmp:
+        with zipfile.ZipFile(image) as z:
+            raw = Path(z.extract("full_emmc.bin", tmp))
+        regions, _ = regions_to_write(raw, parse_gpt_from_raw_image(raw))
+    ends = [(start + count) for start, count in regions]
+    return [[end, start - end] for end, (start, _) in zip(ends, regions[1:])]
 
 
 def split_image(image: Path, folder: Path, part_size: int = PART_SIZE) -> dict:
@@ -47,7 +64,9 @@ def build(out: Path, image: Path = None) -> None:
     for photo in PHOTOS:
         shutil.copy(ROOT / "docs" / "images" / photo, out / "images")
     if image:
-        split_image(image, out / "image")
+        manifest = split_image(image, out / "image")
+        manifest["empty"] = empty_space(image)
+        (out / "image" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
 def main() -> int:

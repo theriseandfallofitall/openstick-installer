@@ -2,6 +2,7 @@
 import { Firehose, SECTOR } from "./firehose.js";
 import { TABLE_SECTORS, crc32, fitTable, parseTable } from "./partitions.js";
 import { startLoader } from "./sahara.js";
+import { SETUP_SECTOR, canSetUp } from "./setup.js";
 import { MIB, TimeoutError, concat } from "./usb.js";
 import { listZip, makeZip, openZipFile } from "./zip.js";
 
@@ -112,14 +113,18 @@ export async function backUp(firehose, sectors, sink, progress = () => {}) {
   return crc;
 }
 
-/** A Linux image from its zip, made to fit this stick and carrying its own modem data. */
-export async function linuxSource(blob, calibration, deviceSectors) {
+/**
+ * A Linux image from its zip, made to fit this stick and carrying its own modem data. `setup` is a block from
+ * setupBlock(). `empty` lists [first sector, count] of free space that does not have to be written.
+ */
+export async function linuxSource(blob, calibration, deviceSectors, { setup = null, empty = [] } = {}) {
   const file = (await listZip(blob)).get("full_emmc.bin");
   if (!file) throw new Error("There is no stick image in this file.");
   if (file.size % SECTOR) throw new Error("The image is not complete.");
   const reader = (await openZipFile(blob, file)).getReader();
   let head = new Uint8Array(0);
-  while (head.length < TABLE_SECTORS * SECTOR) {
+  const wanted = (setup ? SETUP_SECTOR + 1 : TABLE_SECTORS) * SECTOR;
+  while (head.length < wanted) {
     const { value, done } = await reader.read();
     if (done) break;
     head = concat([head, value]);
@@ -136,9 +141,16 @@ export async function linuxSource(blob, calibration, deviceSectors) {
     bytes.set(calibration.get(name));
     return { at: part.start * SECTOR, bytes };
   });
+  if (setup) {
+    const at = SETUP_SECTOR * SECTOR;
+    if (!canSetUp(head.subarray(at)) || [...parts.values()].some((part) => part.start * SECTOR < at + setup.length)) {
+      throw new Error("This image is too old to set itself up. Get the newest one, or untick everything in step 4.");
+    }
+    overlays.push({ at, bytes: setup });
+  }
   // The image ends with its own backup table, which is in the wrong place on a larger stick
   const end = [...parts.values()].reduce((max, part) => Math.max(max, part.start + part.count), 0) * SECTOR;
-  return { ...table, end, overlays, open: () => openZipFile(blob, file) };
+  return { ...table, end, overlays, empty, open: () => openZipFile(blob, file) };
 }
 
 /** A full backup, put back exactly as it was, or with `own` modem data if it may be from another stick. */
@@ -198,6 +210,21 @@ async function* pieces(source) {
   if (at + filled < source.end) throw new Error("The image is not complete.");
 }
 
+/** Change the answers on a stick that already runs this Linux. It uses them at its next start. */
+export async function writeSetup(firehose, setup) {
+  if (!(await readyForSetup(firehose))) throw new Error("The Linux on this stick is too old for this. Install Linux again.");
+  await firehose.write(SETUP_SECTOR, setup);
+  if (!same(await firehose.readAll(SETUP_SECTOR, setup.length / SECTOR), setup)) throw new Error("The stick did not keep what was written.");
+}
+
+export const readyForSetup = async (firehose) => canSetUp(await firehose.readAll(SETUP_SECTOR, 1));
+
+/** Free space, which a fast flash leaves as it is on the stick. Never anything with content. */
+function isEmpty(source, { at, bytes }) {
+  const [start, end] = [at / SECTOR, (at + bytes.length) / SECTOR];
+  return (source.empty ?? []).some(([first, count]) => first <= start && end <= first + count) && bytes.every((byte) => byte === 0);
+}
+
 const same = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 /** Read the source to its end, so that damage shows before anything is written. */
@@ -219,27 +246,17 @@ export async function testWrite(firehose) {
  */
 export async function flash(firehose, source, progress = () => {}) {
   await firehose.write(0, new Uint8Array(TABLE_SECTORS * SECTOR));
-  for await (const { at, bytes } of pieces(source)) {
-    await firehose.write(at / SECTOR, bytes);
-    progress("write", at + bytes.length, source.end);
+  for await (const piece of pieces(source)) {
+    if (!isEmpty(source, piece)) await firehose.write(piece.at / SECTOR, piece.bytes);
+    progress("write", piece.at + piece.bytes.length, source.end);
   }
-
-  const first = TABLE_SECTORS;
-  const stick = firehose.read(first, source.end / SECTOR - first);
-  let ahead = new Uint8Array(0);
-  for await (const { at, bytes } of pieces(source)) {
-    while (ahead.length < bytes.length) {
-      const { value, done } = await stick.next();
-      if (done) break;
-      ahead = concat([ahead, value]);
-    }
-    if (!same(ahead.subarray(0, bytes.length), bytes)) {
+  for await (const piece of pieces(source)) {
+    const { at, bytes } = piece;
+    if (!isEmpty(source, piece) && !same(await firehose.readAll(at / SECTOR, bytes.length / SECTOR), bytes)) {
       throw new Error(`The check failed near ${Math.round(at / MIB)} MB: the stick did not keep what was written.`);
     }
-    ahead = ahead.slice(bytes.length);
     progress("check", at + bytes.length, source.end);
   }
-  await stick.next(); // takes the last answer
 
   for (const [start, bytes] of [[source.backupStart, source.backup], [0, source.primary]]) {
     await firehose.write(start, bytes);

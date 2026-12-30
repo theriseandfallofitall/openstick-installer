@@ -2,8 +2,9 @@
 # Install the desktop and basic tools into a rootfs image, so the setup does not have to download
 # them. Runs on Linux as root, on ARM64 or with qemu-user-static:
 #   sudo sh scripts/add_packages_to_rootfs.sh rootfs.img
-# Besides the packages, only the first-start service in scripts/image/ is added: it gives each stick
-# its own SSH keys and machine id. Passwords and other services are still made by the setup.
+# Besides the packages, two services from scripts/image/ are added. One gives each stick its own SSH
+# keys and machine id. The other runs the setup in scripts/dongle/, which is also put in the image,
+# with the answers given on the web flasher.
 set -eu
 image=$1
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -50,6 +51,8 @@ in_root dpkg-query -W $packages
 
 install_first_boot "$root"
 check_first_boot "$root"
+install_web_setup "$root"
+check_web_setup "$root"
 
 # The reset removes what apt's history says the setup added. These packages belong to the image.
 rm -f "$root"/var/log/apt/* "$root/var/log/dpkg.log" "$root/usr/sbin/policy-rc.d" "$root/etc/resolv.conf"

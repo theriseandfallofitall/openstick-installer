@@ -45,6 +45,11 @@ PARTITION_FILES = {
     "rootfs": "rootfs.img",
 }
 CHUNK = 4 * 1024 * 1024
+# The word at this sector tells the web flasher that the image can set itself up. It is in
+# scripts/image/openstick-web-setup.sh, so a root file system that has it has that script.
+SETUP_SECTOR = 2048
+SETUP_SECTORS = 16
+SETUP_READY = b"OPENSTICK-SETUP-READY-1"
 
 
 def fetch_sources(src_dir: Path) -> None:
@@ -71,6 +76,7 @@ def build_image(package: Path, gpt_file: Path, image: Path, rootfs: Optional[Pat
     image.write_bytes(gpt_file.read_bytes()[: 34 * SECTOR_SIZE])
     gpt = parse_gpt_from_raw_image(image)
     with zipfile.ZipFile(package) as z, open(image, "r+b") as out:
+        can_set_up = False
         for part, name in PARTITION_FILES.items():
             source, size = _open_part(z, name, rootfs)
             slot = gpt[part]
@@ -79,10 +85,19 @@ def build_image(package: Path, gpt_file: Path, image: Path, rootfs: Optional[Pat
                 raise SystemExit(f"[-] {name} does not fit in partition {part}.")
             out.seek(slot["byte_offset"])
             with source as src:
+                tail = b""
                 while chunk := src.read(CHUNK):
                     out.write(chunk)
+                    if part == "rootfs" and not can_set_up:
+                        can_set_up = SETUP_READY in tail + chunk
+                        tail = chunk[-len(SETUP_READY):]
             if part == "rootfs":
                 end = slot["start_sector"] + -(-size // SECTOR_SIZE)
+        if can_set_up:
+            if min(p["start_sector"] for n, p in gpt.items() if n != "__metadata__") < SETUP_SECTOR + SETUP_SECTORS:
+                raise SystemExit("[-] There is no free space for the setup answers before the first partition.")
+            out.seek(SETUP_SECTOR * SECTOR_SIZE)
+            out.write(SETUP_READY + b"\n")
     ok, reason = expand_rootfs_to_device(image, end + 33)
     if not ok:
         raise SystemExit(f"[-] {reason}")
