@@ -11,7 +11,8 @@ modern web browser** on the dongle itself. You get a terminal and a file manager
 ## Install
 
 The easy way is the [setup](README.md#7-set-it-up-optional-one-step): answer yes to the
-desktop and the USB drive.
+desktop and the USB drive. In the [web flasher](https://theriseandfallofitall.github.io/openstick-installer/) both are
+ticked already.
 
 ### By hand
 

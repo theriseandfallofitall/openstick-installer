@@ -7,6 +7,8 @@ packages and no build tools.
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | The page |
 | `lib/flasher.js` | The whole job: connect, back up, flash, check |
+| `lib/setup.js` | The setup answers for the stick's first start |
+| `lib/freespace.js` | Finds free space in a full backup, for a fast flash |
 | `lib/usb.js`, `lib/sahara.js`, `lib/firehose.js` | Talking to the stick |
 | `lib/partitions.js`, `lib/zip.js` | Partition tables and zip files |
 

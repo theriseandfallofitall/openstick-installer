@@ -8,6 +8,7 @@ Run all of this over USB (`192.168.5.1`), which keeps working in both modes.
 ## Join a network
 
 The easy way is the [setup](README.md#7-set-it-up-optional-one-step): answer yes to Wi-Fi.
+The [web flasher](https://theriseandfallofitall.github.io/openstick-installer/) asks for it too, but there you type the name.
 You pick the network by number from a list the PC makes, or `0` to type a name. The dongle
 needs a 2.4 GHz network. On Windows, nearby networks are listed only with Location turned on;
 otherwise the list shows the networks your PC has saved, the connected one first.

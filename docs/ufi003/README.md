@@ -14,12 +14,16 @@ boards this tool supports. It is software-compatible with the UFI001C.
 
 Sticks that look the same can hold another board, so check the name on the PCB.
 
+**The easy way is the [web flasher](https://theriseandfallofitall.github.io/openstick-installer/)**, in Chrome or Edge. It asks the same setup questions, and the stick sets itself up at
+its first start. The rest of this page is about the installer. How the page works: [web/README.md](../../web/README.md).
+
 ---
 
-## Why UFI003 needs a locally built image
+## Why UFI003 needs its own image
 
-The installer cannot download a UFI003 image: the releases it reads (the original project's)
-have none. The community
+The original project's releases have no UFI003 image, so this fork builds one and puts it in its own
+[releases](https://github.com/theriseandfallofitall/openstick-installer/releases). The installer and the web flasher both use it.
+The community
 [joe12801/openstick-debian](https://github.com/joe12801/openstick-debian) project ships a
 UFI003 package, **but its own `flash.py` only writes `aboot`, `boot` and `rootfs` and keeps
 the dongle's existing partition table.** That assumes the dongle already has an OpenStick
@@ -41,7 +45,9 @@ whole eMMC in EDL mode, exactly like the other boards. The installer then:
 `scripts/build_ufi003_image.py` downloads the pinned joe12801 `v6.12.1-openstick` files,
 verifies their SHA-256, lays the per-partition files onto the OpenStick partition table taken
 from that project's `gpt_both0.bin`, grows `rootfs`, and writes
-`dist/openstick-ufi003-linux.zip`. Run it once before flashing:
+`dist/openstick-ufi003-linux.zip`. The image in the releases is made by the *Build UFI003 Image* workflow, which first adds the
+desktop, the basic tools and the services for the first start (`scripts/add_packages_to_rootfs.sh`). You only need this to build
+a plain image yourself:
 
 ```bash
 python scripts/build_ufi003_image.py
