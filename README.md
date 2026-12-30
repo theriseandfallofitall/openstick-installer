@@ -18,7 +18,7 @@ Cross-platform, minimal-action installation and flashing tool for the OpenStick 
 - **HMUF02** (`HMUF02` / `HMUF02-V05` / `zbx002` / `UF05`) — Qualcomm MSM8916 4G LTE Wi-Fi USB Modem Dongle
 - **HM-MIFIB** (`HM-MIFIB` / `MF800`) — Qualcomm MSM8916 4G LTE Mobile Wi-Fi Router with Battery & 128×128 LCD
 - **JZ08V51** (`JZ08V51` / `JZ08`) — Qualcomm MSM8916 4G LTE Mobile Wi-Fi Router with Battery & 128×128 ST7735S LCD (no image is published in the releases yet)
-- **UFI003** (`UFI003_MB_V01` / `UFI003_MB_V02`) — Qualcomm MSM8916 4G LTE Wi-Fi USB Modem Dongle (image is built locally, see [UFI003](#ufi003-local-image))
+- **UFI003** (`UFI003_MB_V01` / `UFI003_MB_V02`) — Qualcomm MSM8916 4G LTE Wi-Fi USB Modem Dongle (image is built locally, see [UFI003](#ufi003-local-image) and its [photos](docs/ufi003/README.md))
 
 ### Device Identification: UZ801 vs. HMUF02-V05 (`zbx002`)
 

@@ -8,6 +8,12 @@ The UFI003 is a white "LTE 4G Wifi Dongle" with **`UFI003_MB_V02`** on the PCB. 
 is the same Qualcomm **MSM8916 (Snapdragon 410)**, 512 MB RAM, 4 GB eMMC as the other
 boards this tool supports. It is software-compatible with the UFI001C.
 
+| The stick | Its box |
+|---|---|
+| ![Closed stick, marked 4G LTE WIFI MODEM](../images/ufi003-closed.jpg) ![Back without its cover: label, SIM slot and the button's round hole](../images/ufi003-back.jpg) | <img src="../images/ufi003-box-front.jpg" alt="Box front: 3in1 LTE 4G USB modem with Wi-Fi hotspot" width="220"> <img src="../images/ufi003-box-back.jpg" alt="Box back with the specifications" width="190"> |
+
+Sticks that look the same can hold another board, so check the name on the PCB.
+
 ---
 
 ## Why UFI003 needs a locally built image
@@ -71,6 +77,17 @@ near the eMMC end — the installer does this per-dongle (`edl.expand_rootfs_to_
 
 ## Verified hardware facts (the unit flashed on 2026-12-29)
 
+![Board, button side, with the metal shield covers off](../images/ufi003-board-button-side.jpg)
+
+The board name is at the top. The EDL button is at the top right, beside the SIM slot.
+
+![Board, chip side, with the metal shield covers off](../images/ufi003-board-chip-side.jpg)
+
+<img src="../images/ufi003-chips.jpg" alt="Close-up of the two main chips" width="420">
+
+The processor is marked `QUALCOMM MSM8916`, the memory chip `SK hynix H9TP32A4GDCC`, and the power
+chip on the button side `QUALCOMM PM8916`. Other batches may use other memory.
+
 Read from stock Android over ADB (`adb shell getprop` / `/proc/partitions`):
 
 - `ro.board.platform = msm8916`, `ro.product.model = msm8916_32_512`, Android 4.4.4.
@@ -95,7 +112,8 @@ Needs: Python 3.12, git, the Android SDK platform-tools, and
    ro.board.platform` should print `msm8916`. (Factory firmware exposes ADB.) Unplug phones
    first. Before rebooting a device in Fastboot mode, the installer asks whether it is the
    stick and not a phone.
-3. **Enter EDL (9008) mode.** Unplug, **hold the button next to the SIM slot**, plug back in.
+3. **Enter EDL (9008) mode.** Unplug, **hold the button next to the SIM slot**
+   ([photo](../images/ufi003-board-button-side.jpg)), plug back in.
    Windows shows `QHSUSB__BULK` under USB ID `05C6:9008` with no driver.
 4. **Install the EDL driver (first time only).** Open Zadig → Options → *List All Devices* →
    pick `QHSUSB__BULK` → confirm the ID is `05C6 9008` → driver **WinUSB** → *Install Driver*.
