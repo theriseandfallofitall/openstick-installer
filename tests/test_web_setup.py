@@ -21,7 +21,7 @@ from tests import test_fast_flash as ext4
 
 REPO = Path(__file__).resolve().parents[1]
 CASES = json.loads((REPO / "tests" / "web" / "answers.json").read_text(encoding="utf-8"))
-READY = b"OPENSTICK-SETUP-READY-1\n"
+READY = b"OPENSTICK-SETUP-READY-2\n"
 START = 2048 * 512
 
 

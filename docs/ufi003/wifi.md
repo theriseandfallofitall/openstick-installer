@@ -1,7 +1,8 @@
 # UFI003: join an existing Wi-Fi network
 
 The image starts as a hotspot (SSID `Openstick`, stick at `192.168.4.1`). The dongle has one
-radio, so it is **either a hotspot or a Wi-Fi client**: joining a network turns the hotspot off.
+radio, so it is **either a hotspot or a Wi-Fi client**: joining a network turns the hotspot off. The setup can give the
+dongle [its own hotspot](#the-dongles-own-hotspot-when-your-wi-fi-is-not-there) for when that network is not there.
 
 Run all of this over USB (`192.168.5.1`), which keeps working in both modes.
 
@@ -43,6 +44,56 @@ ssh -t user@192.168.5.1 sudo sh openstick-setup/wifi-hotspot.sh
 ```
 
 The script is there after the setup or the copy above.
+
+## The dongle's own hotspot, when your Wi-Fi is not there
+
+The [setup](README.md#7-set-it-up-optional-one-step) asks for a name (default `OpenStick`) and a password of 8 or more
+characters, not `openstick`.
+
+> [!WARNING]
+> **Anyone with the hotspot password controls the dongle.** Its page opens the desktop without another password, and the
+> desktop's user can become root.
+
+**When it starts.** After about 90 seconds with no computer on USB, no Wi-Fi network and no SSH session, plus the time the
+dongle needs to start. So plug it into a charger or power bank and give it a few minutes.
+
+**What you see.** Join it with a phone or laptop and a page opens by itself. If it does not, go to `http://192.168.4.1`. The
+page has:
+
+- a link to the [desktop](desktop.md), if the desktop was installed
+- the SSH command, `ssh user@192.168.4.1`
+- a form to join another Wi-Fi network. This hotspot then turns off. If joining fails, it comes back after a few minutes,
+  and the page says why.
+
+There is **no internet** through this hotspot: every name leads to the page. A phone may then prefer mobile data, so you may
+have to choose "use this network as is".
+
+**Looking for your Wi-Fi.** The dongle has one radio, so about every 10 minutes it turns the hotspot off to try the usual
+network, and the hotspot is gone for about two minutes. It stays on while you use it: an SSH or desktop session is open, or
+the page was opened in the last 10 minutes.
+
+**If you did not choose a Wi-Fi network,** the ordinary hotspot stays on all the time, with your name and password. The page
+is at `http://192.168.4.1` but does not open by itself.
+
+**Change or remove it.** To change the name or password, run `--setup` again. Answering no to the hotspot there leaves an
+existing one as it is. [`--reset`](README.md#7-set-it-up-optional-one-step) removes it and restores the name `Openstick`.
+To only turn it off, on the dongle:
+
+```bash
+sudo systemctl disable --now openstick-rescue
+```
+
+**Logs and files.** `journalctl -u openstick-rescue` shows the log.
+
+| On the dongle | What it is |
+|---|---|
+| `/usr/local/lib/openstick-rescue/` | The program, and copies of the two Wi-Fi scripts |
+| `/etc/systemd/system/openstick-rescue.service` | The service that runs it |
+| `/etc/hostapd/hostapd.conf` | The hotspot's name and password |
+| `/etc/openstick-rescue/hostapd.conf.original` | That file as it was, for `--reset` |
+
+The hotspot, its page and the way to the desktop work on a real stick, checked from the stick itself. TODO-VERIFY: joining it
+with a real phone, joining another Wi-Fi from its page, and starting by itself on a charger.
 
 ## Fix the clock before `apt`
 

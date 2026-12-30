@@ -96,7 +96,7 @@ describe("web flasher", { concurrency: true }, () => {
     const image = makeDisk(18000, lay([...UNIQUE, ["boot", 64], ["rootfs", 10000]], 4096), byte(99));
     image.fill(0, 34 * SECTOR, 4096 * SECTOR);
     const { start: root } = parseTable(image).parts.get("rootfs");
-    const answers = { ssid: "Home", wifi_password: "12345678", desktop: true, drive: true, drive_name: "OPENSTICK", share: false, login_password: "x", extras: [], samba_password: "" };
+    const answers = { ssid: "Home", wifi_password: "12345678", rescue_ssid: null, rescue_password: "", desktop: true, drive: true, drive_name: "OPENSTICK", share: false, login_password: "x", extras: [], samba_password: "" };
     const setup = await setupBlock(answers);
     const { stick, firehose } = await start(stock());
     const { table } = await flasher.inspect(firehose);
@@ -117,6 +117,14 @@ describe("web flasher", { concurrency: true }, () => {
     equal(stick.storage.slice(at, at + setup.length), setup, "answers");
     assert.equal(stick.storage[(first + 2048) * SECTOR + 9], 7);
     assert.equal(stick.storage[first * SECTOR], 0xee, "empty space was skipped");
+
+    // An older Linux would skip the hotspot without a word
+    const hotspot = await setupBlock({ ...answers, ssid: null, rescue_ssid: "Mine", rescue_password: "long enough" });
+    await assert.rejects(flasher.linuxSource(zipOf(image), calibration, STICK, { setup: hotspot }), /own hotspot/);
+    stick.storage.set(new TextEncoder().encode("OPENSTICK-SETUP-READY-1\n"), at);
+    await assert.rejects(flasher.writeSetup(firehose, hotspot), /own hotspot/);
+    stick.storage.set(new TextEncoder().encode("OPENSTICK-SETUP-READY-2\n"), at);
+    await flasher.writeSetup(firehose, hotspot);
 
     const other = await setupBlock({ ...answers, ssid: "Other" });
     await flasher.writeSetup(firehose, other);

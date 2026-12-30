@@ -143,7 +143,7 @@ Needs: Python 3.12, git, the Android SDK platform-tools, and
    - A failed install, setup or restore ends with an error code.
 6. **After boot:** the dongle appears as a USB network adapter. `ssh user@192.168.5.1`
    (password `1` unless you chose another in setup; `sudo su` for root). Wi-Fi fallback SSID
-   `Openstick` / `openstick`. **Change both passwords.** With a SIM in, check the modem with `mmcli -L` then
+   `Openstick` / `openstick`, or the name and password you chose for the hotspot. **Change any default password.** With a SIM in, check the modem with `mmcli -L` then
    `mmcli -m 0`.
 
 ### 7. Set it up (optional, one step)
@@ -152,6 +152,8 @@ The installer asks these before the backup and flash (UFI003 only), then does th
 Each is optional; the setup step itself runs after every flash (see SSH keys below).
 
 - [join your Wi-Fi network](wifi.md)
+- give the dongle [its own hotspot](wifi.md#the-dongles-own-hotspot-when-your-wi-fi-is-not-there), with a name and password, for
+  when that network is not there
 - install a [light desktop](desktop.md)
 - show a USB drive that opens it, and its name (up to 11 characters, capitals; default
   `OPENSTICK`)
@@ -160,7 +162,7 @@ Each is optional; the setup step itself runs after every flash (see SSH keys bel
 - use the dongle for this PC's internet over USB
 - change the login password
 
-Wi-Fi, login and shared-folder passwords go to the dongle over SSH and are not saved on the PC.
+Wi-Fi, hotspot, login and shared-folder passwords go to the dongle over SSH and are not saved on the PC.
 
 On the dongle, package installs show progress bars; the full output is in
 `/var/log/openstick-setup.log`. The setup and reset are made to finish even if the SSH
@@ -185,7 +187,7 @@ twice. Answers are not remembered, so each question starts at its default. `--se
 the desktop leaves an existing USB drive as it is.
 
 `--reset` asks first, then removes the desktop, the [extras](extras.md) and their packages, the
-USB drive and saved Wi-Fi networks, turns the hotspot on and sets the login password to `1`.
+USB drive and saved Wi-Fi networks, turns the hotspot on under the name `Openstick` and sets the login password to `1`.
 **This includes basic tools the setup installed, even if you use them yourself.** Packages that
 something else now needs are kept. Your own files stay. As after flashing, Windows may then
 drop its Wi-Fi. If you turned on automatic opening on a PC,

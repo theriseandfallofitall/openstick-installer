@@ -49,7 +49,7 @@ CHUNK = 4 * 1024 * 1024
 # scripts/image/openstick-web-setup.sh, so a root file system that has it has that script.
 SETUP_SECTOR = 2048
 SETUP_SECTORS = 16
-SETUP_READY = b"OPENSTICK-SETUP-READY-1"
+SETUP_READY = b"OPENSTICK-SETUP-READY-2"
 
 
 def fetch_sources(src_dir: Path) -> None:

@@ -94,6 +94,8 @@ class SetupAnswers:
     """What to set up after flashing. Passwords stay in memory and out of repr()."""
     ssid: Optional[str] = None
     wifi_password: str = field(default="", repr=False)
+    rescue_ssid: Optional[str] = None
+    rescue_password: str = field(default="", repr=False)
     desktop: bool = False
     drive: bool = False
     drive_name: str = "OPENSTICK"
@@ -107,6 +109,8 @@ class SetupAnswers:
         lines = []
         if self.ssid:
             lines += [f"ssid={self.ssid}", f"wifi_password={self.wifi_password}"]
+        if self.rescue_ssid:
+            lines += [f"rescue_ssid={self.rescue_ssid}", f"rescue_password={self.rescue_password}"]
         if self.login_password:
             lines.append(f"login_password={self.login_password}")
         # The drive is only asked about together with the desktop. Without it, it stays as it is.
@@ -183,6 +187,26 @@ def _ask_wifi(answers: SetupAnswers) -> None:
     answers.ssid, answers.wifi_password = ssid, password
 
 
+def _ask_rescue(answers: SetupAnswers) -> None:
+    while True:
+        name = input("  Name for the hotspot [OpenStick]: ").strip() or "OpenStick"
+        if not re.fullmatch(r"[ -~]{1,32}", name):
+            print("  1 to 32 plain letters, numbers and signs.")
+        elif name == answers.ssid:
+            print("  Your own Wi-Fi has that name. Choose another one.")
+        else:
+            break
+    while True:
+        password = _ask_new_password("Password for the hotspot, 8 or more characters")
+        if not re.fullmatch(r"[!-~][ -~]{6,61}[!-~]", password):
+            print("  8 to 63 plain letters, numbers and signs, no space at the start or end.")
+        elif password == "openstick":
+            print("  Everyone knows that one. Choose another.")
+        else:
+            break
+    answers.rescue_ssid, answers.rescue_password = name, password
+
+
 def _ask_drive_name() -> str:
     while True:
         name = input("  Name for the USB drive [OPENSTICK]: ").strip().upper()
@@ -230,6 +254,10 @@ def collect_answers(project_root: Path) -> Optional[SetupAnswers]:
     try:
         if _confirm("Join your Wi-Fi network? (turns the dongle's own hotspot off)", True):
             _ask_wifi(answers)
+        print("When the dongle has power but no computer and no Wi-Fi, it can start its own")
+        print("hotspot. Whoever joins it gets a page with the dongle's desktop.")
+        if _confirm("Set up this hotspot?", True):
+            _ask_rescue(answers)
         # Without Wi-Fi the dongle needs a SIM with data to download the desktop
         if _confirm("Install the light desktop, viewed in this computer's browser?", True):
             answers.desktop = True

@@ -3,6 +3,8 @@
   "answers": {
    "ssid": "Caf\u00e9 = 2,4",
    "wifi_password": " pass=word\\1",
+   "rescue_ssid": "My stick = 2",
+   "rescue_password": "pw=\\1 $x",
    "desktop": true,
    "drive": true,
    "drive_name": "MY STICK",
@@ -14,12 +16,14 @@
    ],
    "samba_password": "s h"
   },
-  "lines": "ssid=Caf\u00e9 = 2,4\nwifi_password= pass=word\\1\nlogin_password=n\u00e9w:p$1\ndesktop=y\ndrive=y\nshare=n\nextras=updates samba\nsamba_password=s h\ndrive_name=MY STICK\nend=1\n"
+  "lines": "ssid=Caf\u00e9 = 2,4\nwifi_password= pass=word\\1\nrescue_ssid=My stick = 2\nrescue_password=pw=\\1 $x\nlogin_password=n\u00e9w:p$1\ndesktop=y\ndrive=y\nshare=n\nextras=updates samba\nsamba_password=s h\ndrive_name=MY STICK\nend=1\n"
  },
  {
   "answers": {
    "ssid": null,
    "wifi_password": "",
+   "rescue_ssid": null,
+   "rescue_password": "",
    "desktop": false,
    "drive": false,
    "drive_name": "OPENSTICK",
@@ -34,6 +38,8 @@
   "answers": {
    "ssid": null,
    "wifi_password": "",
+   "rescue_ssid": null,
+   "rescue_password": "",
    "desktop": true,
    "drive": false,
    "drive_name": "OPENSTICK",

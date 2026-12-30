@@ -81,7 +81,7 @@ class TestDongleSetup(unittest.TestCase):
 
     def test_ctrl_c_at_a_question_stops_everything(self):
         with self.assertRaises(SystemExit):
-            self._collect(["n", "n", "0", KeyboardInterrupt()], [])
+            self._collect(["n", "n", "n", "0", KeyboardInterrupt()], [])
 
     def test_typo_is_not_taken_as_no(self):
         with patch("builtins.input", side_effect=["x", "y"]), contextlib.redirect_stdout(io.StringIO()):
@@ -98,24 +98,33 @@ class TestDongleSetup(unittest.TestCase):
         self.assertFalse(self._run_setup(["y"], False, code=1)[0])
 
     def test_setup_uses_the_same_questions(self):
-        ok, _, remote = self._run_setup(["n", "n", "0", "n", "n"], False, action=ds.run_setup, code=3)
+        ok, _, remote = self._run_setup(["n", "n", "n", "0", "n", "n"], False, action=ds.run_setup, code=3)
         self.assertTrue(ok)
         self.assertTrue(remote[0].startswith("setup-on-dongle.sh --answers "))
 
     def test_drive_name(self):
         for typed, expected in (([""], "OPENSTICK"), (["my stick"], "MY STICK"), (["far too long name", "a.b", "ok-1"], "OK-1")):
-            got, _ = self._collect(["n", "", ""] + typed + ["0", "n", "n"], [])
+            got, _ = self._collect(["n", "n", "", ""] + typed + ["0", "n", "n"], [])
             self.assertEqual(got.drive_name, expected)
             self.assertIn(f"drive_name={expected}\n", got.to_lines())
 
     def test_collect_defaults(self):
-        got, out = self._collect(["", "My Wi-Fi", "", "", "", "", "", ""], ["short", "long enough", "a", "b", "new", "new"])
-        self.assertEqual(got, ds.SetupAnswers("My Wi-Fi", "long enough", True, True, "OPENSTICK", False, "new", ["tools"]))
-        self.assertNotIn("long enough", out + repr(got))
+        got, out = self._collect(["", "My Wi-Fi", "", "", "", "", "", "", "", ""],
+                                 ["short", "long enough", "hotspot pw", "hotspot pw", "a", "b", "new", "new"])
+        self.assertEqual(got, ds.SetupAnswers("My Wi-Fi", "long enough", "OpenStick", "hotspot pw", True, True, "OPENSTICK", False, "new", ["tools"]))
+        for secret in ("long enough", "hotspot pw"):
+            self.assertNotIn(secret, out + repr(got))
+
+    def test_hotspot_name_and_password_are_checked(self):
+        got, out = self._collect(["", "Home", "", "Home", "caf\u00e9", " Mine ", "n", "0", "n", "n"],
+                                 ["", "short", "short", "openstick", "openstick", "good one", "good one"])
+        self.assertEqual((got.rescue_ssid, got.rescue_password), ("Mine", "good one"))
+        self.assertIn("rescue_ssid=Mine\nrescue_password=good one\n", got.to_lines())
+        self.assertIn("Everyone knows", out)
 
     def test_wifi_is_picked_by_number(self):
         for typed, expected in ((["2"], "Two"), (["x", "9", "1"], "One"), (["0", "Hidden"], "Hidden")):
-            got, _ = self._collect([""] + typed + ["n", "0", "n", "n"], ["long enough"], names=["One", "Two"])
+            got, _ = self._collect([""] + typed + ["n", "n", "0", "n", "n"], ["long enough"], names=["One", "Two"])
             self.assertEqual(got.ssid, expected)
 
     def test_windows_wifi_names(self):
@@ -128,17 +137,17 @@ class TestDongleSetup(unittest.TestCase):
                 self.assertEqual(ds.list_wifi_names(), ["Home", "Cafe"])
 
     def test_collect_all_no_skips_follow_up_questions(self):
-        got, _ = self._collect(["n", "n", "0", "n", "n"], [])
+        got, _ = self._collect(["n", "n", "n", "0", "n", "n"], [])
         self.assertEqual(got, ds.SetupAnswers())
         self.assertEqual(got.to_lines(), "desktop=n\nshare=n\nend=1\n")
 
     def test_extras(self):
-        got, _ = self._collect(["n", "", "n", "9", "3, 1 5", "n", "n"], ["share pw", "share pw"])
+        got, _ = self._collect(["n", "n", "", "n", "9", "3, 1 5", "n", "n"], ["share pw", "share pw"])
         self.assertEqual(got.extras, ["tools", "samba", "browser"])
         self.assertIn("extras=tools samba browser\nsamba_password=share pw\n", got.to_lines())
         self.assertNotIn("share pw", repr(got))
         # The browser needs the desktop
-        got, _ = self._collect(["n", "n", "5", "1", "n", "n"], [])
+        got, _ = self._collect(["n", "n", "n", "5", "1", "n", "n"], [])
         self.assertEqual(got.extras, ["tools"])
         script = (Path(ds.__file__).parents[1] / "scripts/dongle/extras.sh").read_text(encoding="utf-8")
         for key, _ in ds.EXTRAS:

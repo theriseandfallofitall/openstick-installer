@@ -34,8 +34,8 @@ def empty_space(image: Path) -> list:
             raw = Path(z.extract("full_emmc.bin", tmp))
         with open(raw, "rb") as f:
             f.seek(2048 * 512)
-            if not f.read(32).startswith(b"OPENSTICK-SETUP-READY-1"):
-                raise ValueError(f"{image} cannot set itself up. Build a new image first")
+            if not f.read(32).startswith(b"OPENSTICK-SETUP-READY-2"):
+                raise ValueError(f"{image} cannot set itself up with everything on the page. Build a new image first")
         regions, _ = regions_to_write(raw, parse_gpt_from_raw_image(raw))
     ends = [(start + count) for start, count in regions]
     return [[end, start - end] for end, (start, _) in zip(ends, regions[1:])]

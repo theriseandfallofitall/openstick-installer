@@ -88,6 +88,15 @@ rm -f /etc/apt/apt.conf.d/99openstick-updates /etc/apt/sources.list.d/openstick-
 if [ -e /etc/samba/smb.conf ]; then sed -i '\#^include = /etc/samba/openstick-share.conf$#d' /etc/samba/smb.conf; fi
 
 echo "[*] Restoring the default network settings"
+if [ -e /etc/systemd/system/openstick-rescue.service ]; then
+    systemctl disable --now openstick-rescue.service 2>/dev/null || true
+    rm -f /etc/systemd/system/openstick-rescue.service
+fi
+if [ -s /etc/openstick-rescue/hostapd.conf.original ]; then
+    mv /etc/openstick-rescue/hostapd.conf.original /etc/hostapd/hostapd.conf
+    systemctl try-restart hostapd.service || true
+fi
+rm -rf /etc/openstick-rescue /usr/local/lib/openstick-rescue
 rm -f /etc/NetworkManager/dnsmasq-shared.d/openstick-no-gateway.conf \
     /etc/NetworkManager/conf.d/openstick-wifi-power.conf
 nmcli -t -f UUID,TYPE,NAME connection show | while IFS=: read -r uuid type name; do

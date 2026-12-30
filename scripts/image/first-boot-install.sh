@@ -42,6 +42,7 @@ check_web_setup() {
     if [ -x "$1/usr/local/sbin/openstick-web-setup" ] &&
         [ -L "$1/$web_setup_link" ] && [ -s "$1/$web_setup_link" ] &&
         [ -s "$1/usr/local/lib/openstick-setup/setup-on-dongle.sh" ] &&
+        [ -s "$1/usr/local/lib/openstick-setup/rescue/setup.sh" ] &&
         [ -s "$1/usr/local/lib/openstick-setup/desktop/setup.sh" ]; then
         return 0
     fi

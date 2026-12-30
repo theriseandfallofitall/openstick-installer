@@ -15,7 +15,10 @@ wlan_state() { nmcli -g GENERAL.STATE device show wlan0 2>/dev/null || true; }
 [ "$(id -u)" -eq 0 ] || die "Run as root: sudo sh $0"
 [ -n "${OPENSTICK_SSID:-}" ] || [ -t 0 ] || die "Run from an interactive terminal (use ssh -t)."
 command -v nmcli >/dev/null || die "nmcli not found."
-if ss -Htn state established '( sport = :22 )' | grep -q '192\.168\.4\.1'; then
+# Started again at the end. The service itself uses this script too, and sets OPENSTICK_RESCUE.
+rescue=n
+if [ -z "${OPENSTICK_RESCUE:-}" ] && systemctl is-active --quiet openstick-rescue.service; then rescue=y; fi
+if [ -z "${OPENSTICK_RESCUE:-}" ] && ss -Htn state established '( sport = :22 )' | grep -q '192\.168\.4\.1'; then
     die "An SSH session is using the hotspot. Log out of it and connect over USB (192.168.5.1)."
 fi
 
@@ -26,8 +29,14 @@ changed=0
 go_back() {
     code=$?
     trap - EXIT
-    [ "$code" -ne 0 ] || exit 0
+    trap '' HUP INT TERM PIPE
     set +e
+    [ "$code" -eq 0 ] || [ -z "${OPENSTICK_SSID:-}" ] || restore
+    # Last, so that it finds the network from before in its place
+    [ "$rescue" = n ] || systemctl --no-block start openstick-rescue.service
+    exit "$code"
+}
+restore() {
     if [ -f "$previous" ]; then mv "$previous" "$profile"; fi
     if [ "$changed" -eq 1 ]; then
         echo "[*] Turning the hotspot back on..."
@@ -37,10 +46,15 @@ go_back() {
         nmcli connection load "$profile"
         nmcli connection up openstick-wifi >/dev/null 2>&1 || echo "[!] That did not connect either." >&2
     fi
-    exit "$code"
 }
-rm -f "$previous"
-[ -z "${OPENSTICK_SSID:-}" ] || trap go_back EXIT
+# Left by a power cut halfway: the network from before is the one that worked
+if [ -f "$previous" ]; then
+    mv "$previous" "$profile"
+    nmcli connection load "$profile" || true
+fi
+trap go_back EXIT
+trap 'exit 130' HUP INT TERM PIPE
+[ "$rescue" = n ] || systemctl stop openstick-rescue.service
 
 for unit in hostapd.service dnsmasq-hotspot.service; do
     if systemctl is-active --quiet "$unit" || systemctl is-enabled --quiet "$unit"; then

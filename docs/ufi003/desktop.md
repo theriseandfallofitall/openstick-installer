@@ -86,8 +86,8 @@ program ends after drawing, so neither keeps extra memory in use.
 
 - The desktop starts when a viewer connects and stops 10 minutes after the last one
   disconnects. The next viewer starts a fresh one, so save your work first.
-- The browser page answers only over USB, not over Wi-Fi or the dongle's hotspot. It starts when
-  you open it, so the first page takes a few seconds.
+- The browser page answers over USB, and on [the dongle's own hotspot](wifi.md#the-dongles-own-hotspot-when-your-wi-fi-is-not-there)
+  if you set that up. It does not answer on your Wi-Fi. It starts when you open it, so the first page takes a few seconds.
 - The desktop is always 1280x720 and the browser scales it, which keeps it quick in large windows.
 - IceWM's own menu has a reboot entry, which reboots the dongle.
 - zram (compressed swap in RAM) is added because memory is tight.
@@ -96,7 +96,7 @@ program ends after drawing, so neither keeps extra memory in use.
 
 `setup.sh` makes a random password for each dongle, kept in
 `/etc/openstick-desktop/password`. **The launcher drive contains it**, so anyone who can
-read that drive can open the desktop. The desktop runs as `user`, who can become root, so
+read that drive can open the desktop, as can anyone with the password of the dongle's own hotspot. The desktop runs as `user`, who can become root, so
 also change the default login password (`passwd`).
 
 ## Turn it off

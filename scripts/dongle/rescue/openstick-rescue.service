@@ -1,0 +1,15 @@
+[Unit]
+Description=Start a hotspot when nothing else leads to this stick
+After=NetworkManager.service hostapd.service usb-gadget.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 /usr/local/lib/openstick-rescue/openstick-rescue.py
+# hostapd and dnsmasq are ended by the program itself, so that it can give the radio back
+KillMode=mixed
+TimeoutStopSec=60
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=multi-user.target

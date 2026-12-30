@@ -11,5 +11,6 @@ packages_for() {
         # What adding Tailscale's own package source needs
         tailscale) echo ca-certificates curl ;;
         browser) echo netsurf-gtk ;;
+        rescue) echo python3 ;;
     esac
 }

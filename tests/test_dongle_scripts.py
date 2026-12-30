@@ -117,7 +117,7 @@ class ScriptCase(unittest.TestCase):
         self.env = dict.fromkeys(("ENABLED", "ACTIVE", "NOT_INSTALLED", "APT_UNUSED", "APT_TAKES", "FAIL_APT"), "")
         for name, body in STUBS.items():
             self.stub(name, body)
-        for source in (*SCRIPTS.glob("*.sh"), SCRIPTS / "desktop" / "setup.sh",
+        for source in (*SCRIPTS.glob("*.sh"), SCRIPTS / "desktop" / "setup.sh", SCRIPTS / "rescue" / "setup.sh",
                        SCRIPTS / "desktop" / "openstick-wallpaper"):
             text = source.read_text(encoding="utf-8")
             text = SYSTEM_PATH.sub(lambda _: self.root.as_posix() + "/", text)
@@ -510,6 +510,16 @@ End-Date: 2026-01-01  10:01:00
         self.assertIn(["connection", "delete", "u2"], self.calls("nmcli"))
         self.assertNotIn(["connection", "delete", "u1"], self.calls("nmcli"))
 
+    def test_the_hotspot_gets_its_old_name_back(self):
+        self.put("etc/systemd/system/openstick-rescue.service")
+        self.put("etc/openstick-rescue/hostapd.conf.original", "ssid=Openstick\n")
+        self.put("etc/hostapd/hostapd.conf", "ssid=Mine\n")
+        done = self.script("reset-on-dongle.sh", "--yes")
+        self.assertEqual(done.returncode, 0, done.output)
+        self.assertEqual(self.read("etc/hostapd/hostapd.conf"), "ssid=Openstick\n")
+        self.assertFalse((self.root / "etc/openstick-rescue").exists())
+        self.assertFalse((self.root / "etc/systemd/system/openstick-rescue.service").exists())
+
     def test_the_hotspot_comes_back_without_wlan0(self):
         for name in ("ip", "networkctl"):
             self.stub(name, 'case "$*" in *wlan0*) exit 1 ;; esac')
@@ -554,6 +564,53 @@ End-Date: 2026-01-01  10:01:00
         for call in marking:
             self.assertTrue(any(a.startswith("Dir::State::extended_states=") for a in call),
                             "marks must go to a copy, not to apt's own list")
+
+
+class TestRescueSetup(ScriptCase):
+    CONF = "etc/hostapd/hostapd.conf"
+    ORIGINAL = "interface=wlan0\nssid=Openstick\nwpa=2\nwpa_passphrase=openstick\nrsn_pairwise=CCMP\n"
+    NAME, PASSWORD = 'My "stick" = 2', "p=w\\1  $x"
+
+    def setUp(self):
+        super().setUp()
+        self.put(self.CONF, self.ORIGINAL)
+        self.stub("python3", "")
+        self.put("etc/ssh/openstick-own-host-keys")
+
+    def setup_dongle(self, *answers, **env):
+        return self.script("setup-on-dongle.sh", "--answers", stdin="\n".join([*answers, "end=1", ""]), **env)
+
+    def test_the_hotspot_gets_the_chosen_name_and_password(self):
+        self.fake_script("wifi-client.sh", "WIFI_EXIT")
+        for _ in range(2):
+            done = self.setup_dongle("ssid=Home", f"rescue_ssid={self.NAME}", f"rescue_password={self.PASSWORD}")
+            self.assertEqual(done.returncode, 0, done.output)
+            self.assertEqual(self.read(self.CONF), "interface=wlan0\nwpa=2\nrsn_pairwise=CCMP\n"
+                                                   f"ssid={self.NAME}\nwpa_passphrase={self.PASSWORD}\n")
+        self.assertNotIn(self.PASSWORD, done.output + repr(self.calls()))
+        self.assertEqual(self.read("etc/openstick-rescue/hostapd.conf.original"), self.ORIGINAL)
+        calls = self.calls()
+        enabled = calls.index(["systemctl", "-q", "enable", "openstick-rescue.service"])
+        self.assertLess(enabled, next(i for i, c in enumerate(calls) if c[0] == "wifi-client.sh"))
+        # Not while the setup uses the radio
+        self.assertTrue(any("start" in c and "openstick-rescue.service" in c for c in calls[-3:]), calls[-3:])
+
+    def test_unusable_names_and_passwords_change_nothing(self):
+        for name, password in (("", "long enough"), ("x" * 33, "long enough"), ("caf\u00e9", "long enough"), (" x", "long enough"),
+                               ("ok", "short"), ("ok", " long enough"), ("ok", "x" * 64), ("ok", "openstick")):
+            done = self.setup_dongle(f"rescue_ssid={name}", f"rescue_password={password}")
+            self.assertEqual(done.returncode, 4, (name, password, done.output))
+            self.assertEqual(self.read(self.CONF), self.ORIGINAL)
+
+    def test_not_the_name_of_your_own_wifi(self):
+        self.fake_script("wifi-client.sh", "WIFI_EXIT")
+        self.assertEqual(self.setup_dongle("ssid=Home", "rescue_ssid=Home", "rescue_password=long enough").returncode, 4)
+        self.assertEqual(self.read(self.CONF), self.ORIGINAL)
+
+    def test_without_the_answer_nothing_is_installed(self):
+        self.assertEqual(self.setup_dongle().returncode, 0)
+        self.assertEqual(self.read(self.CONF), self.ORIGINAL)
+        self.assertFalse((self.root / "etc/openstick-rescue").exists())
 
 
 class TestDesktopLook(ScriptCase):
@@ -610,6 +667,21 @@ class TestWifiClient(ScriptCase):
                 self.assertIn("wifi.powersave=2", self.read("etc/NetworkManager/conf.d/openstick-wifi-power.conf"))
                 self.assertNotIn("hidden", keys)
                 self.assertNotIn(password, done.output + repr(self.calls()))
+
+    def test_a_power_cut_while_joining_keeps_the_previous_network(self):
+        self.put(self.PROFILE, "psk=half joined\n")
+        self.put("root/openstick-wifi.previous", "psk=old made up\n")
+        self.assertEqual(self.join("Made Up Net", "wrong one").returncode, 1)
+        self.assertEqual(self.read(self.PROFILE), "psk=old made up\n")
+
+    def test_the_rescue_service_is_out_of_the_way(self):
+        self.stub("systemctl", "")
+        for own, expected in (("", [["stop", "openstick-rescue.service"], ["--no-block", "start", "openstick-rescue.service"]]),
+                              ("1", [])):
+            (self.state / "calls").unlink(missing_ok=True)
+            done = self.script("wifi-client.sh", OPENSTICK_SSID="Net", OPENSTICK_WIFI_PASSWORD="long enough", OPENSTICK_RESCUE=own)
+            self.assertEqual(done.returncode, 0, done.output)
+            self.assertEqual([c for c in self.calls("systemctl") if "openstick-rescue.service" in c and "is-active" not in c], expected)
 
     def test_wrong_password_puts_the_previous_profile_back(self):
         previous = "[connection]\nid=openstick-wifi\n[wifi-security]\npsk=old made up\n"

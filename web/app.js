@@ -63,6 +63,8 @@ function answersFromPage() {
   const answers = {
     ssid: on("wifi") ? $("ssid").value : null,
     wifi_password: on("wifi") ? $("wifi-password").value : "",
+    rescue_ssid: on("rescue") ? $("rescue-ssid").value.trim() : null,
+    rescue_password: on("rescue") ? $("rescue-password").value : "",
     desktop,
     drive,
     drive_name: drive ? $("drive-name").value.trim().toUpperCase() || "OPENSTICK" : "OPENSTICK",
@@ -72,15 +74,15 @@ function answersFromPage() {
     samba_password: extras.includes("samba") ? $("samba-password").value : "",
   };
   checkAnswers(answers);
-  for (const [id, password] of [["login-password", answers.login_password], ["samba-password", answers.samba_password]]) {
+  for (const [id, password] of [["rescue-password", answers.rescue_password], ["login-password", answers.login_password], ["samba-password", answers.samba_password]]) {
     if (password && password !== $(`${id}-again`).value) throw new Error("In step 4, the two new passwords are not the same. Type them again.");
   }
   return answers;
 }
 
-const anything = (answers) => answers.ssid || answers.desktop || answers.share || answers.login_password || answers.extras.length;
+const anything = (answers) => answers.ssid || answers.rescue_ssid || answers.desktop || answers.share || answers.login_password || answers.extras.length;
 
-const PASSWORDS = ["wifi-password", "login-password", "login-password-again", "samba-password", "samba-password-again"];
+const PASSWORDS = ["wifi-password", "rescue-password", "rescue-password-again", "login-password", "login-password-again", "samba-password", "samba-password-again"];
 
 /** Show the fields that belong to what is ticked. */
 function refreshSetup() {
@@ -99,7 +101,9 @@ function showDone(answers, changed = false) {
   $("done-drive").textContent = answers.drive_name;
   $("done-wifi").hidden = !answers.ssid;
   $("done-ssid").textContent = answers.ssid ?? "";
-  $("done-hotspot").hidden = changed || Boolean(answers.ssid);
+  $("done-rescue").hidden = !answers.rescue_ssid;
+  $("done-rescue-ssid").textContent = answers.rescue_ssid ?? "";
+  $("done-hotspot").hidden = changed || Boolean(answers.ssid || answers.rescue_ssid);
   $("done-password").textContent = answers.login_password ? "the one you chose" : changed ? "the same as before" : "1";
   $("done-warning").hidden = changed || Boolean(answers.login_password);
   for (const id of PASSWORDS) $(id).value = "";

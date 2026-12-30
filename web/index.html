@@ -92,6 +92,14 @@ sudo udevadm control --reload</pre>
           <label>Wi-Fi name <input id="ssid" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
           <label>Wi-Fi password <input id="wifi-password" type="password" autocomplete="new-password"></label>
         </div>
+        <label class="check"><input type="checkbox" id="rescue" checked> Its own hotspot, for when your Wi-Fi is not there</label>
+        <div class="more" data-for="rescue">
+          <p>When the stick has power but no computer and no Wi-Fi, it starts this hotspot. Join it with your phone, and a page
+            with the stick's desktop opens. Anyone with this password can control the stick.</p>
+          <label>Hotspot name <input id="rescue-ssid" value="OpenStick" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label>Hotspot password <input id="rescue-password" type="password" autocomplete="new-password"></label>
+          <label>Same password again <input id="rescue-password-again" type="password" autocomplete="new-password"></label>
+        </div>
         <label class="check"><input type="checkbox" id="desktop" checked> Light desktop, viewed in this computer's browser</label>
         <div class="more" data-for="desktop">
           <div class="photos">
@@ -148,6 +156,8 @@ sudo udevadm control --reload</pre>
       <p>It now sets itself up. This takes a few minutes, and longer if it has to download something. <strong>Leave it plugged in.</strong></p>
       <p id="done-desktop"><strong>Desktop:</strong> a USB drive named <strong id="done-drive"></strong> appears. Open it and
         double-click “Open Desktop” for your computer.</p>
+      <p id="done-rescue"><strong>Away from home:</strong> plug it into a charger, wait about three minutes and join
+        <strong id="done-rescue-ssid"></strong> with the hotspot password you chose. If no page opens, go to <code>http://192.168.4.1</code>.</p>
       <p id="done-wifi"><strong>Wi-Fi:</strong> it joins <strong id="done-ssid"></strong>. If that does not work, its own hotspot
         comes back. Connect the stick in flash mode again and use “Only change the settings”.</p>
     </div>

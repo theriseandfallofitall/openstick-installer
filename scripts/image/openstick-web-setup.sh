@@ -8,7 +8,8 @@
 # When there is nothing to do, sector 2048 starts with the word below. The page and
 # build_ufi003_image.py look for it, to know that an image can do this.
 set -eu
-ready=OPENSTICK-SETUP-READY-1
+# 2: knows the answers rescue_ssid and rescue_password
+ready=OPENSTICK-SETUP-READY-2
 disk=/dev/mmcblk0
 scripts=/usr/local/lib/openstick-setup
 tries=/var/lib/openstick-web-setup.tries

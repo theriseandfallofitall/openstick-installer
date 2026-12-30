@@ -29,7 +29,8 @@ describe("web setup", () => {
 
   test("bad answers are refused", () => {
     for (const bad of [{ ssid: "" }, { ssid: "\u00e9".repeat(17) }, { wifi_password: "1234567" }, { wifi_password: "x".repeat(64) },
-      { ssid: "a\nend=1" }, { login_password: "" }, { login_password: "a\nb" }, { samba_password: "" }, { drive_name: "TOO LONG NAME" }]) {
+      { ssid: "a\nend=1" }, { login_password: "" }, { login_password: "a\nb" }, { samba_password: "" }, { rescue_ssid: "" }, { rescue_ssid: "caf\u00e9" }, { ssid: "Home", rescue_ssid: "Home" }, { rescue_password: " long enough" }, { rescue_password: "short" },
+      { rescue_password: "openstick" }, { drive_name: "TOO LONG NAME" }]) {
       assert.throws(() => checkAnswers({ ...good, ...bad }), Error, JSON.stringify(bad));
     }
     checkAnswers({ ...good, wifi_password: "" }); // an open network

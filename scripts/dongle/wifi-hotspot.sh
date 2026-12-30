@@ -17,12 +17,19 @@ for file in "$NETWORK_FILE" "$UNMANAGED_CONF"; do
         die "Missing $file and its copy in $BACKUP. Nothing was changed."
 done
 
+# The service that starts the hotspot when nothing else works would be in the way. It sets
+# OPENSTICK_RESCUE when it is the one that runs this.
+rescue=n
+if [ -z "${OPENSTICK_RESCUE:-}" ] && systemctl is-active --quiet openstick-rescue.service; then rescue=y; fi
+
 echo "[*] Turning the hotspot on. An SSH session over Wi-Fi will drop now."
 # Finish the switch even if that session goes away: log to a file, report on the terminal if it is still there.
 trap '' HUP PIPE
 exec 3>&2 >/var/log/wifi-hotspot.log 2>&1 </dev/null
 report() { echo "$*" >&3 2>/dev/null || true; }
-trap '[ $? -eq 0 ] || report "[-] Failed, see /var/log/wifi-hotspot.log"' EXIT
+trap '[ $? -eq 0 ] || report "[-] Failed, see /var/log/wifi-hotspot.log"
+    [ "$rescue" = n ] || systemctl --no-block start openstick-rescue.service' EXIT
+[ "$rescue" = n ] || systemctl stop openstick-rescue.service
 
 nmcli device disconnect wlan0 || true
 
@@ -47,4 +54,4 @@ conf=/etc/dnsmasq.d/hotspot.conf
 grep -qx 'except-interface=lo' "$conf" || echo 'except-interface=lo' >> "$conf"
 systemctl enable --now hostapd.service dnsmasq-hotspot.service
 
-report "[+] Hotspot is on (SSID Openstick, 192.168.4.1)."
+report "[+] Hotspot is on (SSID $(sed -n 's/^ssid=//p' /etc/hostapd/hostapd.conf 2>/dev/null), 192.168.4.1)."

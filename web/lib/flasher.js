@@ -3,7 +3,7 @@ import { Firehose, SECTOR } from "./firehose.js";
 import { TABLE_SECTORS, crc32, fitTable, parseTable } from "./partitions.js";
 import { freeSpace } from "./freespace.js";
 import { startLoader } from "./sahara.js";
-import { SETUP_SECTOR, canSetUp } from "./setup.js";
+import { SETUP_SECTOR, canSetUp, checkHotspot } from "./setup.js";
 import { MIB, TimeoutError, concat } from "./usb.js";
 import { listZip, makeZip, openZipFile } from "./zip.js";
 
@@ -148,6 +148,7 @@ export async function linuxSource(blob, calibration, deviceSectors, { setup = nu
     if (!canSetUp(head.subarray(at)) || [...parts.values()].some((part) => part.start * SECTOR < at + setup.length)) {
       throw new Error("This image is too old to set itself up. Get the newest one, or untick everything in step 4.");
     }
+    checkHotspot(head.subarray(at), setup);
     overlays.push({ at, bytes: setup });
   }
   // The image ends with its own backup table, which is in the wrong place on a larger stick
@@ -226,7 +227,9 @@ async function* pieces(source) {
 
 /** Change the answers on a stick that already runs this Linux. It uses them at its next start. */
 export async function writeSetup(firehose, setup) {
-  if (!(await readyForSetup(firehose))) throw new Error("The Linux on this stick is too old for this. Install Linux again.");
+  const sector = await firehose.readAll(SETUP_SECTOR, 1);
+  if (!canSetUp(sector)) throw new Error("The Linux on this stick is too old for this. Install Linux again.");
+  checkHotspot(sector, setup);
   await firehose.write(SETUP_SECTOR, setup);
   if (!same(await firehose.readAll(SETUP_SECTOR, setup.length / SECTOR), setup)) throw new Error("The stick did not keep what was written.");
 }

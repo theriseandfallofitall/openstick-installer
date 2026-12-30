@@ -43,7 +43,8 @@ miss the first message, so the page opens the connection again and repeats its s
 
 **Setup.** The answers of step 4 go to sector 2048, which no partition uses. `openstick-web-setup` on the stick reads them at the
 next start, runs the installer's own `setup-on-dongle.sh` and erases them. Until then the passwords are readable on the stick, so a
-full backup made in between has them too. The differences from the installer: the browser cannot list the Wi-Fi networks, a backup
+full backup made in between has them too. An image that can do this carries the word `OPENSTICK-SETUP-READY-2` in that sector.
+The page refuses the hotspot answers for an older image. The differences from the installer: the browser cannot list the Wi-Fi networks, a backup
 of the modem data cannot be skipped, and there is no `--reset`.
 
 **Fast flash.** It leaves out free space, as the installer does, and old data there can still be recovered. The list for the Linux

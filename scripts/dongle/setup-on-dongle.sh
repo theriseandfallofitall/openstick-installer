@@ -33,14 +33,17 @@ wait_online() {
 
 # Secrets come in on stdin, so they are never arguments, files or log lines.
 OPENSTICK_SSID='' OPENSTICK_WIFI_PASSWORD='' OPENSTICK_SAMBA_PASSWORD='' new_password=
+OPENSTICK_RESCUE_SSID='' OPENSTICK_RESCUE_PASSWORD=''
 drive_name='' extras='' problem='' complete=n
 # drive empty: not asked, so leave it as it is
-wifi=n desktop=n drive='' share=n password=n
+wifi=n rescue=n desktop=n drive='' share=n password=n
 while IFS= read -r line; do
     value=${line#*=}
     case "$line" in
         ssid=*) OPENSTICK_SSID=$value; wifi=y ;;
         wifi_password=*) OPENSTICK_WIFI_PASSWORD=$value ;;
+        rescue_ssid=*) OPENSTICK_RESCUE_SSID=$value; rescue=y ;;
+        rescue_password=*) OPENSTICK_RESCUE_PASSWORD=$value ;;
         login_password=*) new_password=$value; password=y ;;
         desktop=y) desktop=y ;;
         drive=y|drive=n) drive=$value ;;
@@ -61,9 +64,10 @@ if [ "$(date +%s)" -lt "$now" ]; then
     date -u -s "@$now" >/dev/null
 fi
 
-# After a flash these start at once and would slow the setup down. They go on when it ends.
+# After a flash the timers start at once and would slow the setup down, and the last one would use
+# the radio at the same time. They go on when the setup ends.
 timers=
-for timer in apt-daily.timer apt-daily-upgrade.timer fstrim.timer; do
+for timer in apt-daily.timer apt-daily-upgrade.timer fstrim.timer openstick-rescue.service; do
     if systemctl is-active --quiet "$timer"; then timers="$timers $timer"; fi
 done
 # shellcheck disable=SC2086
@@ -103,6 +107,20 @@ if [ "$password" = y ]; then
     new_password=
 fi
 
+if [ "$rescue" = y ]; then
+    # Before Wi-Fi: if that does not work, the hotspot that comes back has the new name already
+    echo "[*] The dongle's own hotspot"
+    export OPENSTICK_RESCUE_SSID OPENSTICK_RESCUE_PASSWORD
+    # With the name of your own Wi-Fi, phones and the dongle would mix the two up
+    if [ "$OPENSTICK_RESCUE_SSID" != "$OPENSTICK_SSID" ] && sh "$here/rescue/setup.sh"; then
+        timers="$timers openstick-rescue.service"
+    else
+        problem="$problem The hotspot was not set up."
+        rescue=n
+    fi
+    unset OPENSTICK_RESCUE_SSID OPENSTICK_RESCUE_PASSWORD
+fi
+
 if [ "$wifi" = y ]; then
     echo "[*] Wi-Fi"
     export OPENSTICK_SSID OPENSTICK_WIFI_PASSWORD
@@ -120,6 +138,7 @@ fi
 # What the choices need and the image does not already have
 parts=$extras
 [ "$desktop" = n ] || parts="desktop $parts"
+[ "$rescue" = n ] || parts="$parts rescue"
 packages='' internet=y
 for part in $parts; do
     if [ "$part" = tailscale ] && command -v tailscale >/dev/null 2>&1; then continue; fi
@@ -171,6 +190,10 @@ if [ -n "$extras" ]; then
         problem="$problem Some extras were not installed."
     fi
     unset OPENSTICK_SAMBA_PASSWORD
+fi
+
+if [ "$rescue" = y ] && ! command -v python3 >/dev/null; then
+    problem="$problem The hotspot's page needs Python, which was not installed."
 fi
 
 if [ ! -e /etc/systemd/system/openstick-usb-drive.service ]; then

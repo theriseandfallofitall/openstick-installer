@@ -65,6 +65,8 @@ Sticks that look the same outside can hold another board, and the wrong image wi
 
 - **Debian Linux** that you control, with SSH and `sudo`.
 - **Its own Wi-Fi:** join your network, or use the stick's hotspot.
+- **Reachable away from home:** with no computer and no Wi-Fi, it can start
+  [its own hotspot](docs/ufi003/wifi.md#the-dongles-own-hotspot-when-your-wi-fi-is-not-there) (UFI003).
 - **Its own modem data:** the stick's IMEI and radio settings are put back when you flash.
 - **A [light desktop](docs/ufi003/desktop.md)** in your browser, if you want it: a terminal and a file manager.
 - **[Extras](docs/ufi003/extras.md)** to choose from in the installer's setup: basic tools, security updates, a shared folder,
@@ -130,6 +132,8 @@ Once the flashing process finishes and the device reboots:
    - Password: `openstick`
    - Stick IP: `192.168.4.1`
    - SSH Command: `ssh user@192.168.4.1`
+   - If you set up [the stick's own hotspot](docs/ufi003/wifi.md#the-dongles-own-hotspot-when-your-wi-fi-is-not-there), use the name
+     and password you chose instead.
 
 **Everyone knows these passwords, so change both** if you did not choose your own during the setup.
 
