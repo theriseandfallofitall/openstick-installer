@@ -29,7 +29,9 @@ joining fails it asks again; press Enter at the number prompt to stop. It is saf
 for example to join another network. It reloads NetworkManager rather than restarting it,
 because a restart cut the USB SSH session.
 
-Wi-Fi reconnects by itself after a reboot.
+Wi-Fi reconnects by itself after a reboot. Joining also turns off Wi-Fi power saving, which uses a
+little more power: on a real dongle, answers from the router took 200 to 300 ms with it and 2 to 4 ms
+without.
 
 TODO-VERIFY: the dongle's own numbered list (the by-hand script).
 

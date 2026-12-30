@@ -7,6 +7,7 @@ set -eu
 BACKUP=/root/hotspot-backup
 NETWORK_FILE=/etc/systemd/network/10-wlan0.network
 UNMANAGED_CONF=/etc/NetworkManager/conf.d/99-unmanage-wlan0.conf
+POWER_CONF=/etc/NetworkManager/conf.d/openstick-wifi-power.conf
 
 die() { echo "[-] $*" >&2; exit 1; }
 wlan_state() { nmcli -g GENERAL.STATE device show wlan0 2>/dev/null || true; }
@@ -62,14 +63,17 @@ done
 
 case "$(wlan_state)" in *unmanaged*) changed=1 ;; esac
 
+# With power saving on, answers took 200 to 300 ms on this radio instead of 2 to 4
+printf '[connection]\nwifi.powersave=2\n' > "$POWER_CONF"
+
 # Skipped on a second run, so an existing Wi-Fi connection is not dropped.
 if [ "$changed" -eq 1 ]; then
     echo "[*] Turning the hotspot off..."
     ip addr flush dev wlan0
     networkctl reload
-    # Reload, not restart: a restart also resets USB networking and cuts an SSH session.
-    nmcli general reload conf
 fi
+# Reload, not restart: a restart also resets USB networking and cuts an SSH session.
+nmcli general reload conf
 
 echo "[*] Waiting for wlan0..."
 tries=0

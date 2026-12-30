@@ -22,6 +22,8 @@ extra_updates() {
     get updates || return 1
     printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' \
         > /etc/apt/apt.conf.d/99openstick-updates
+    # Only delays a shutdown during an update, for 9 MB of memory. The updates run from a timer.
+    systemctl disable --now unattended-upgrades 2>/dev/null || true
 }
 
 extra_samba() {
@@ -83,9 +85,11 @@ extra_tailscale() {
     if [ ! -c /dev/net/tun ] && ! modprobe tun 2>/dev/null; then
         # This kernel has no tunnel device
         sed -i 's/^FLAGS=.*/FLAGS="--tun=userspace-networking"/' /etc/default/tailscaled
-        systemctl restart tailscaled || return 1
     fi
-    echo "[+] Tailscale is installed. To sign in, run on the dongle: sudo tailscale up"
+    # Of no use before signing in, and it takes 21 MB of memory
+    systemctl disable --now tailscaled 2>/dev/null || true
+    echo "[+] Tailscale is installed. To start it and sign in, run on the dongle:"
+    echo "    sudo systemctl enable --now tailscaled && sudo tailscale up"
 }
 
 extra_browser() { get browser; }

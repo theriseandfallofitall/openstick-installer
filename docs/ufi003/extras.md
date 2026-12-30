@@ -34,10 +34,11 @@ to every Samba share on the dongle, including ones you add.
 
 ## Tailscale
 
-This adds Tailscale's own package source to the dongle. Sign in afterwards, on the dongle:
+This adds Tailscale's own package source to the dongle. It is off until you sign in, which saves
+21 MB of memory. On the dongle:
 
 ```bash
-sudo tailscale up
+sudo systemctl enable --now tailscaled && sudo tailscale up
 ```
 
 ## Removing them

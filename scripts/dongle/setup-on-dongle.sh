@@ -61,10 +61,19 @@ if [ "$(date +%s)" -lt "$now" ]; then
     date -u -s "@$now" >/dev/null
 fi
 
+# After a flash these start at once and would slow the setup down. They go on when it ends.
+timers=
+for timer in apt-daily.timer apt-daily-upgrade.timer fstrim.timer; do
+    if systemctl is-active --quiet "$timer"; then timers="$timers $timer"; fi
+done
+# shellcheck disable=SC2086
+[ -z "$timers" ] || systemctl stop $timers || true
+
 # The image can carry SSH host keys that every dongle flashed with it shares.
 new_identity=n
 # Whatever goes wrong after this, the PC has to be told about the new identity
-trap 'code=$?; if [ "$new_identity" = y ]; then case $code in 0) exit 3 ;; 3|5) ;; *) exit 5 ;; esac; fi' EXIT
+# shellcheck disable=SC2154
+trap 'code=$?; [ -z "$timers" ] || systemctl start $timers || true; if [ "$new_identity" = y ]; then case $code in 0) exit 3 ;; 3|5) ;; *) exit 5 ;; esac; fi' EXIT
 if [ ! -e /etc/ssh/openstick-own-host-keys ]; then
     echo "[*] Creating this dongle's own SSH identity"
     new_identity=y

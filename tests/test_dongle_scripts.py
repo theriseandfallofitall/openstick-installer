@@ -52,7 +52,7 @@ STUBS = {
     "smbpasswd": "cat >> @STATE@/smbpasswd.stdin",
     "tailscale": "",
     "systemctl": r'''case " $* " in
-    *" is-active "*) exit 1 ;;
+    *" is-active "*) case " $ACTIVE " in *" ${3:-${2:-}} "*) exit 0 ;; esac; exit 1 ;;
     *" is-enabled "*) case " $ENABLED " in *" ${3:-${2:-}} "*) exit 0 ;; esac; exit 1 ;;
 esac''',
     "dpkg-query": r'''for package; do :; done
@@ -113,7 +113,7 @@ class ScriptCase(unittest.TestCase):
                        "etc/NetworkManager/conf.d", "etc/systemd/system", "etc/systemd/network", "etc/dnsmasq.d",
                        "var/log/apt", "var/lib", "root", "run", "usr/share/keyrings", "home/user", "dev/net"):
             (self.root / folder).mkdir(parents=True, exist_ok=True)
-        self.env = dict.fromkeys(("ENABLED", "NOT_INSTALLED", "APT_UNUSED", "APT_TAKES", "FAIL_APT"), "")
+        self.env = dict.fromkeys(("ENABLED", "ACTIVE", "NOT_INSTALLED", "APT_UNUSED", "APT_TAKES", "FAIL_APT"), "")
         for name, body in STUBS.items():
             self.stub(name, body)
         for source in (*SCRIPTS.glob("*.sh"), SCRIPTS / "desktop" / "setup.sh",
@@ -233,6 +233,7 @@ class TestExtras(ScriptCase):
         self.assertEqual(self.installed(), [["htop", "tmux", "git", "curl", "nano", "rsync"],
                                             ["unattended-upgrades"], ["samba"], ["netsurf-gtk"]])
         self.assertTrue(all("Openstick::Setup=1" in a for a in self.calls("apt-get") if "install" in a))
+        self.assertIn(["disable", "--now", "unattended-upgrades"], self.calls("systemctl"))
         self.assertIn('Unattended-Upgrade "1"', self.read("etc/apt/apt.conf.d/99openstick-updates"))
         self.assertIn("openstick-share.conf", self.read("etc/samba/smb.conf"))
         self.assertIn("192.168. 10.1.2.0/24", self.read("etc/samba/openstick-share.conf"))
@@ -255,12 +256,15 @@ class TestExtras(ScriptCase):
         self.assertEqual(len(self.calls("curl")), 2)
         self.assertTrue(self.source.exists() and self.keyring.exists())
         self.assertIn("userspace-networking", self.read("etc/default/tailscaled"))
+        self.assertIn(["disable", "--now", "tailscaled"], self.calls("systemctl"))
+        self.assertIn("systemctl enable --now tailscaled && sudo tailscale up", done.output)
 
     def test_present_tailscale_is_left_alone(self):
         done = self.extras("tailscale")
         self.assertEqual(done.returncode, 0, done.output)
         self.assertIn("already installed", done.output)
         self.assertEqual((self.installed(), self.calls("curl")), ([], []))
+        self.assertEqual(self.calls("systemctl"), [])  # it may be signed in
 
     def test_failed_tailscale_install_removes_its_source(self):
         (self.bin / "tailscale").unlink()
@@ -327,6 +331,17 @@ class TestSetup(ScriptCase):
         done = self.setup_dongle("extras=tools", EXTRAS_EXIT=1)
         self.assertEqual(done.returncode, 4, done.output)
         self.assertIn("Some extras were not installed", done.output)
+
+    def test_background_updates_wait_for_the_setup(self):
+        self.fake_children()
+        timers = ["apt-daily-upgrade.timer", "fstrim.timer"]
+        for code, answers in ((0, []), (4, ["extras=tools"]), (4, ["login_password=x"])):
+            with self.subTest(answers=answers):
+                (self.state / "calls").unlink(missing_ok=True)
+                done = self.setup_dongle(*answers, ACTIVE=" ".join(timers), EXTRAS_EXIT=1, CHPASSWD_EXIT=1)
+                self.assertEqual(done.returncode, code, done.output)
+                calls = [c for c in self.calls("systemctl") if c[0] in ("stop", "start")]
+                self.assertEqual((calls[0], calls[-1]), (["stop", *timers], ["start", *timers]))
 
     def test_exit_code_3_new_identity(self):
         self.fake_children()
@@ -418,7 +433,7 @@ class TestSetup(ScriptCase):
                 (self.state / "calls").unlink(missing_ok=True)
                 done = self.setup_dongle("desktop=n", ENABLED=enabled)
                 self.assertEqual(done.returncode, 0, done.output)
-                changes = [a for a in self.calls("systemctl") if "is-enabled" not in a]
+                changes = [a for a in self.calls("systemctl") if not {"is-enabled", "is-active"} & set(a)]
                 self.assertEqual(changes, [["-q", wanted, "openstick-usb-drive"]])
                 self.assertEqual(self.read("etc/openstick-desktop/drive-name"), "KEEPME\n")
 
@@ -580,6 +595,7 @@ class TestWifiClient(ScriptCase):
                 stored = re.sub(r"\\(.)", lambda m: {"s": " "}.get(m[1], m[1]), keys["psk"].lstrip())
                 self.assertEqual(stored, password)
                 self.assertEqual(keys["key-mgmt"], "sae")
+                self.assertIn("wifi.powersave=2", self.read("etc/NetworkManager/conf.d/openstick-wifi-power.conf"))
                 self.assertNotIn("hidden", keys)
                 self.assertNotIn(password, done.output + repr(self.calls()))
 

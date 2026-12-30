@@ -88,7 +88,8 @@ rm -f /etc/apt/apt.conf.d/99openstick-updates /etc/apt/sources.list.d/openstick-
 if [ -e /etc/samba/smb.conf ]; then sed -i '\#^include = /etc/samba/openstick-share.conf$#d' /etc/samba/smb.conf; fi
 
 echo "[*] Restoring the default network settings"
-rm -f /etc/NetworkManager/dnsmasq-shared.d/openstick-no-gateway.conf
+rm -f /etc/NetworkManager/dnsmasq-shared.d/openstick-no-gateway.conf \
+    /etc/NetworkManager/conf.d/openstick-wifi-power.conf
 nmcli -t -f UUID,TYPE,NAME connection show | while IFS=: read -r uuid type name; do
     if [ "$type" = 802-11-wireless ] && [ "$name" != hotspot ]; then
         nmcli connection delete "$uuid" >/dev/null
