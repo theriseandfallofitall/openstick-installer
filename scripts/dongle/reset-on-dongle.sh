@@ -47,7 +47,7 @@ fi
 set -- $remove
 if [ "$#" -gt 0 ]; then
     others=$(apt-get -s purge "$@" | awk '$1 == "Purg" || $1 == "Remv" { print $2 }' | while read -r name; do
-        case " $remove $unused " in *" ${name%%:*} "*) ;; *) echo "$name" ;; esac
+        case " $remove $unused " in (*" ${name%%:*} "*) ;; (*) echo "$name" ;; esac
     done)
     if [ -n "$others" ]; then
         # shellcheck disable=SC2086

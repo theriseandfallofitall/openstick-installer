@@ -198,6 +198,7 @@ class TestMain(unittest.TestCase):
     @patch("openstick.fastboot.get_fastboot_devices")
     @patch("openstick.fastboot.reboot_to_edl", return_value=True)
     @patch("openstick.edl.wait_for_edl", return_value=True)
+    @patch("sys.stdin", new=io.StringIO())  # not a terminal, so it asks nothing
     def test_ensure_device_in_edl_via_fastboot(self, mock_wait_edl, mock_fb_reboot, mock_get_fb, _):
         mock_get_fb.return_value = [FastbootDevice(serial="162ad01f", state="fastboot")]
         device = get_device_by_id("uz801")

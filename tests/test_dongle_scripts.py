@@ -10,6 +10,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -128,7 +129,11 @@ class ScriptCase(unittest.TestCase):
             tools = base / "tools"
             tools.mkdir()
             for name in TOOLS:
-                if shutil.which(name):
+                if name == "sed" and sys.platform == "darwin":
+                    # The dongle has GNU sed. The one on macOS wants a backup suffix after -i
+                    self._write(tools / name, '#!/bin/sh\nif [ "$1" = -i ]; then shift; set -- -i "" "$@"; fi\n'
+                                              f'exec {shutil.which(name)} "$@"\n')
+                elif shutil.which(name):
                     (tools / name).symlink_to(shutil.which(name))
             self.tools = tools.as_posix()
         else:
