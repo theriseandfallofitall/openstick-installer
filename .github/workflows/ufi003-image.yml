@@ -34,5 +34,5 @@ jobs:
         run: |
           gh release create "ufi003-image-$(date -u +%Y%m%d-%H%M)" --prerelease --target "$GITHUB_SHA" \
             --title "UFI003 image $(date -u +%F)" \
-            --notes "Debian for UFI003 dongles with the desktop and basic tools included." \
+            --notes "Debian for UFI003 dongles with the desktop and basic tools included. Each stick makes its own SSH keys at first start." \
             dist/openstick-ufi003-linux.zip dist/SHA256SUMS.txt

@@ -1,0 +1,227 @@
+// The whole job: connect, back up, flash, check. No page code here, so that it can be tested.
+import { Firehose, SECTOR } from "./firehose.js";
+import { TABLE_SECTORS, crc32, fitTable, parseTable } from "./partitions.js";
+import { startLoader } from "./sahara.js";
+import { MIB, concat } from "./usb.js";
+import { listZip, makeZip, openZipFile } from "./zip.js";
+
+// What makes each stick unique: its IMEI and radio settings. The names are the same as in openstick/edl.py.
+export const CALIBRATION = ["fsc", "fsg", "modem", "modemst1", "modemst2", "persist", "sec"];
+const MAY_BE_BLANK = "fsc";
+
+export async function connect(link, loader, log) {
+  await link.open();
+  await startLoader(link, loader);
+  const firehose = new Firehose(link, log);
+  await firehose.configure();
+  return firehose;
+}
+
+/** What is on the stick now. `table` is null after an interrupted flash. */
+export async function inspect(firehose) {
+  const table = parseTable(await firehose.readAll(0, TABLE_SECTORS));
+  return { table, sectors: table?.sectors ?? null, isLinux: Boolean(table?.parts.has("rootfs")) };
+}
+
+function checkCalibration(files) {
+  for (const name of CALIBRATION) {
+    const bytes = files.get(name);
+    if (!bytes?.length) throw new Error(`The modem data is not complete: ${name} is missing.`);
+    if (name !== MAY_BE_BLANK && bytes.every((byte) => byte === 0)) {
+      throw new Error(`The modem data is not usable: ${name} is empty.`);
+    }
+  }
+  return files;
+}
+
+async function calibrationFrom(table, read) {
+  const files = new Map();
+  for (const name of CALIBRATION) {
+    const part = table.parts.get(name);
+    if (part) files.set(name, await read(part.start, part.count));
+  }
+  return checkCalibration(files);
+}
+
+export function readCalibration(firehose, table) {
+  return calibrationFrom(table, (start, count) => firehose.readAll(start, count));
+}
+
+export function calibrationZip(files, sectors) {
+  const named = new Map([...files].map(([name, bytes]) => [`${name}.bin`, bytes]));
+  named.set("stick.json", new TextEncoder().encode(JSON.stringify({ sectors })));
+  return makeZip(named);
+}
+
+/** Modem data and storage size from either kind of backup this page makes. */
+export async function openBackup(blob) {
+  const table = parseTable(new Uint8Array(await blob.slice(0, TABLE_SECTORS * SECTOR).arrayBuffer()));
+  if (table) {
+    if (blob.size !== table.sectors * SECTOR) throw new Error("This backup is not complete.");
+    const read = async (start, count) =>
+      new Uint8Array(await blob.slice(start * SECTOR, (start + count) * SECTOR).arrayBuffer());
+    return { calibration: await calibrationFrom(table, read), sectors: table.sectors, isFull: true, isLinux: table.parts.has("rootfs") };
+  }
+  const zip = await listZip(blob);
+  const open = async (name) => {
+    const file = zip.get(name);
+    return file && new Uint8Array(await new Response(await openZipFile(blob, file)).arrayBuffer());
+  };
+  const files = new Map();
+  for (const name of CALIBRATION) files.set(name, await open(`${name}.bin`));
+  const info = await open("stick.json");
+  if (!info) throw new Error("This file is not a backup made by this page.");
+  return { calibration: checkCalibration(files), sectors: JSON.parse(new TextDecoder().decode(info)).sectors, isFull: false, isLinux: false };
+}
+
+/** The IMEI is in these two. They change while a stick is used, so a difference proves nothing. */
+export const sameStick = (a, b) => ["modemst1", "modemst2"].some((name) => same(a.get(name), b.get(name)));
+
+export const sameCalibration = (a, b) => CALIBRATION.every((name) => same(a.get(name), b.get(name)));
+
+export async function checksum(blob) {
+  let crc = 0;
+  for (let at = 0; at < blob.size; at += 8 * MIB) crc = crc32(new Uint8Array(await blob.slice(at, at + 8 * MIB).arrayBuffer()), crc);
+  return crc;
+}
+
+/** Copy the whole stick to `sink`, a writable file. Returns the checksum of what was read. */
+export async function backUp(firehose, sectors, sink, progress = () => {}) {
+  let [done, crc] = [0, 0];
+  for await (const piece of firehose.read(0, sectors)) {
+    crc = crc32(piece, crc);
+    await sink.write(piece);
+    done += piece.length;
+    progress(done, sectors * SECTOR);
+  }
+  return crc;
+}
+
+/** A Linux image from its zip, made to fit this stick and carrying its own modem data. */
+export async function linuxSource(blob, calibration, deviceSectors) {
+  const file = (await listZip(blob)).get("full_emmc.bin");
+  if (!file) throw new Error("There is no stick image in this file.");
+  if (file.size % SECTOR) throw new Error("The image is not complete.");
+  const reader = (await openZipFile(blob, file)).getReader();
+  let head = new Uint8Array(0);
+  while (head.length < TABLE_SECTORS * SECTOR) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    head = concat([head, value]);
+  }
+  await reader.cancel();
+  const { parts } = parseTable(head) ?? {};
+  const table = fitTable(head, deviceSectors);
+  checkCalibration(calibration);
+  const overlays = CALIBRATION.map((name) => {
+    const part = parts.get(name);
+    if (!part) throw new Error(`The image has no place for this stick's ${name}.`);
+    const bytes = new Uint8Array(part.count * SECTOR);
+    if (calibration.get(name).length > bytes.length) throw new Error(`This stick's ${name} does not fit in the image.`);
+    bytes.set(calibration.get(name));
+    return { at: part.start * SECTOR, bytes };
+  });
+  // The image ends with its own backup table, which is in the wrong place on a larger stick
+  const end = [...parts.values()].reduce((max, part) => Math.max(max, part.start + part.count), 0) * SECTOR;
+  return { ...table, end, overlays, open: () => openZipFile(blob, file) };
+}
+
+/** A full backup, put back exactly as it was, or with `own` modem data if it may be from another stick. */
+export async function backupSource(blob, deviceSectors, own = null) {
+  const head = new Uint8Array(await blob.slice(0, TABLE_SECTORS * SECTOR).arrayBuffer());
+  const table = parseTable(head);
+  if (!table) throw new Error("This is not a full backup of a stick.");
+  if (table.parts.has("rootfs")) throw new Error("This is a backup of Linux, not of the original system.");
+  if (blob.size !== table.sectors * SECTOR) throw new Error("This backup is not complete.");
+  if (table.sectors !== deviceSectors) throw new Error("This backup is from a stick with a different size.");
+  const backupStart = deviceSectors - 33;
+  const backup = new Uint8Array(await blob.slice(backupStart * SECTOR).arrayBuffer());
+  const overlays = [];
+  for (const name of own ? CALIBRATION.filter((n) => n !== "modem") : []) { // modem is the original system's software
+    const part = table.parts.get(name);
+    if (!part || own.get(name).length !== part.count * SECTOR) throw new Error(`This stick's ${name} does not fit in the backup.`);
+    overlays.push({ at: part.start * SECTOR, bytes: own.get(name) });
+  }
+  return { primary: head, backup, backupStart, end: backupStart * SECTOR, overlays, open: async () => blob.stream() };
+}
+
+/** Everything between the two partition tables, in pieces of 1 MB: {at, bytes}. */
+async function* pieces(source) {
+  const reader = (await source.open()).getReader();
+  const first = TABLE_SECTORS * SECTOR;
+  let buffer = new Uint8Array(MIB);
+  let [filled, at] = [0, 0];
+  const finish = (bytes) => {
+    for (const overlay of source.overlays) {
+      const from = Math.max(at, overlay.at);
+      const to = Math.min(at + bytes.length, overlay.at + overlay.bytes.length);
+      if (from < to) bytes.set(overlay.bytes.subarray(from - overlay.at, to - overlay.at), from - at);
+    }
+    const skip = Math.min(Math.max(0, first - at), bytes.length);
+    const keep = Math.max(skip, Math.min(bytes.length, source.end - at));
+    return { at: at + skip, bytes: bytes.subarray(skip, keep) };
+  };
+  for (;;) {
+    const { value, done } = await reader.read(); // to the very end, because that is where damage shows
+    if (done) break;
+    for (let used = 0; used < value.length;) {
+      const count = Math.min(value.length - used, MIB - filled);
+      buffer.set(value.subarray(used, used + count), filled);
+      used += count;
+      filled += count;
+      if (filled === MIB) {
+        const piece = finish(buffer);
+        if (piece.bytes.length) yield piece;
+        at += MIB;
+        filled = 0;
+        buffer = new Uint8Array(MIB);
+      }
+    }
+  }
+  const piece = finish(buffer.subarray(0, filled));
+  if (piece.bytes.length) yield piece;
+  if (at + filled < source.end) throw new Error("The image is not complete.");
+}
+
+const same = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+
+/** Read the source to its end, so that damage shows before anything is written. */
+export async function checkSource(source, progress = () => {}) {
+  for await (const { at, bytes } of pieces(source)) progress(at + bytes.length, source.end);
+}
+
+/**
+ * Write a source and read all of it back. The stick has no partition table until everything else is right:
+ * after an interruption, inspect() then says so, and nobody takes half-written modem data for the real thing.
+ */
+export async function flash(firehose, source, progress = () => {}) {
+  await firehose.write(0, new Uint8Array(TABLE_SECTORS * SECTOR));
+  for await (const { at, bytes } of pieces(source)) {
+    await firehose.write(at / SECTOR, bytes);
+    progress("write", at + bytes.length, source.end);
+  }
+
+  const first = TABLE_SECTORS;
+  const stick = firehose.read(first, source.end / SECTOR - first);
+  let ahead = new Uint8Array(0);
+  for await (const { at, bytes } of pieces(source)) {
+    while (ahead.length < bytes.length) {
+      const { value, done } = await stick.next();
+      if (done) break;
+      ahead = concat([ahead, value]);
+    }
+    if (!same(ahead.subarray(0, bytes.length), bytes)) {
+      throw new Error(`The check failed near ${Math.round(at / MIB)} MB: the stick did not keep what was written.`);
+    }
+    ahead = ahead.slice(bytes.length);
+    progress("check", at + bytes.length, source.end);
+  }
+  await stick.next(); // takes the last answer
+
+  for (const [start, bytes] of [[source.backupStart, source.backup], [0, source.primary]]) {
+    await firehose.write(start, bytes);
+    if (!same(await firehose.readAll(start, bytes.length / SECTOR), bytes)) {
+      throw new Error("The check of the partition table failed.");
+    }
+  }
+}

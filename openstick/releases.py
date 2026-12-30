@@ -258,11 +258,13 @@ def download_and_extract_asset(
     dry_run: bool = False,
 ) -> Tuple[bool, Optional[Path]]:
     """
-    Download a release zip asset into .cache/releases/<tag>/, verify its checksum,
+    Download a release zip asset into .cache/releases/<owner>-<tag>/, verify its checksum,
     and extract into a folder. Returns (success, extracted_path).
     """
     asset_name = asset["name"]
-    cache_dir = project_root / ".cache" / "releases" / tag_name
+    # The fork and upstream can use the same tag and file name for different images
+    owner = asset.get("browser_download_url", "").partition("https://github.com/")[2].partition("/")[0]
+    cache_dir = project_root / ".cache" / "releases" / (f"{owner}-{tag_name}" if owner else tag_name)
     zip_path = cache_dir / asset_name
     extract_dir = cache_dir / Path(asset_name).stem
 

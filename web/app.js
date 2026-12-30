@@ -2,7 +2,7 @@ import * as flasher from "./lib/flasher.js";
 import { EDL_FILTER, UsbLink } from "./lib/usb.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { firehose: null, link: null, sectors: null, calibration: null, original: null, saved: false, busy: false };
+const state = { firehose: null, link: null, sectors: null, calibration: null, original: null, own: null, saved: false, busy: false };
 let manifest = null;
 
 function log(line) {
@@ -77,7 +77,18 @@ function pickFile(accept) {
   });
 }
 
+// Which sticks have an unfinished flash, by a hash of their modem data, so that the right backup is used after it
+const unfinished = () => JSON.parse(localStorage.getItem("unfinished") ?? "[]");
+const keyOf = (calibration) => hashOf(new Blob([calibration.get("modemst1"), calibration.get("modemst2")]));
+const remember = (keys) => localStorage.setItem("unfinished", JSON.stringify(keys));
+
+async function disconnect() {
+  await state.link?.close();
+  Object.assign(state, { firehose: null, link: null, saved: false });
+}
+
 async function connect() {
+  $("done").hidden = true;
   let device;
   try {
     device = await navigator.usb.requestDevice({ filters: [EDL_FILTER] });
@@ -86,8 +97,8 @@ async function connect() {
     return show("No stick was chosen. If the list was empty, the stick is not in flash mode: unplug it, hold the button and plug it in again.");
   }
   show("Starting the stick…");
-  await state.link?.close();
-  Object.assign(state, { firehose: null, sectors: null, calibration: null, original: null, saved: false });
+  await disconnect();
+  Object.assign(state, { sectors: null, calibration: null, original: null, own: null });
   state.link = new UsbLink(device);
   const loader = new Uint8Array(await (await get("loader.mbn")).arrayBuffer());
   let firehose;
@@ -108,7 +119,7 @@ async function connect() {
   if (!table) return show("Connected. An earlier flash of this stick did not finish. In step 3, choose the backup you saved of this stick.");
   show("Reading the modem data…");
   try {
-    state.calibration = await flasher.readCalibration(firehose, table);
+    state.own = state.calibration = await flasher.readCalibration(firehose, table);
   } catch (error) {
     log(error.message);
     return show("Connected, but the modem data on this stick is not usable. In step 3, choose a backup you have of this stick.", { error: true });
@@ -122,18 +133,24 @@ async function connect() {
 async function backUp(full) {
   const handle = await window.showSaveFilePicker({ suggestedName: full ? "ufi003-full-backup.bin" : "ufi003-modem-data.zip" });
   const file = await handle.createWritable();
+  let checksum;
   try {
-    if (full) await flasher.backUp(state.firehose, state.sectors, file, progressOf("Saving the backup"));
+    if (full) checksum = await flasher.backUp(state.firehose, state.sectors, file, progressOf("Saving the backup"));
     else await file.write(flasher.calibrationZip(state.calibration, state.sectors));
     show("Finishing the file…");
     await file.close();
   } catch (error) {
     await file.abort().catch(() => {});
-    throw error;
+    await disconnect(); // the stick may still be sending
+    throw new Error(`${error.message} The backup was not saved. Unplug the stick, plug it in with the button held, and connect again.`);
   }
   const saved = await handle.getFile();
-  const backup = await flasher.openBackup(saved); // proves that it can be used
-  state.original = backup.isFull && !backup.isLinux ? saved : null;
+  show("Checking the file…");
+  const backup = await flasher.openBackup(saved);
+  if (!flasher.sameCalibration(backup.calibration, state.calibration) || (full && (await flasher.checksum(saved)) !== checksum)) {
+    throw new Error("The saved file is not the same as what is on the stick. Save the backup again.");
+  }
+  if (backup.isFull && !backup.isLinux) state.original = saved;
   state.saved = true;
   show("The backup is saved and checked. Copy it to a second place, then go to step 4.");
 }
@@ -142,12 +159,20 @@ async function openBackup() {
   const file = await pickFile(".bin,.zip");
   const backup = await flasher.openBackup(file);
   if (state.sectors && backup.sectors !== state.sectors) throw new Error("This backup is from a stick with a different size.");
-  // The stick's own data is better than a file that might be from another stick
-  state.calibration ??= backup.calibration;
-  state.sectors ??= backup.sectors;
-  state.original = backup.isFull && !backup.isLinux ? file : null;
-  state.saved = true;
-  show("The backup is fine. It must be from this same stick. Now go to step 4.");
+  const original = backup.isFull && !backup.isLinux ? file : null;
+  if (state.own) {
+    // The stick still has its own modem data. That is used, whatever stick the file is from
+    state.original = original ?? state.original;
+    if (flasher.sameStick(backup.calibration, state.own)) state.saved = true;
+    if (state.saved) return show("The backup is fine. Now go to step 4.");
+    return show("The file is fine, but its modem data is not the same as what is on this stick now. Click “Save only the modem data” first. This stick then keeps its own data, whatever you install.");
+  }
+  const known = unfinished().includes(await keyOf(backup.calibration));
+  if (!known && !confirm("Is this backup from this same stick?\n\nThis page cannot tell. With another stick's backup, this stick gets the wrong IMEI and radio settings.")) {
+    return show("Choose the backup that you saved of this stick.");
+  }
+  Object.assign(state, { calibration: backup.calibration, sectors: backup.sectors, original, saved: true });
+  show("The backup is fine. Now go to step 4.");
 }
 
 async function hashOf(blob) {
@@ -186,12 +211,17 @@ async function flash(linux) {
   } else {
     state.original ??= await pickFile(".bin");
     try {
-      source = await flasher.backupSource(state.original, state.sectors);
+      const { calibration } = await flasher.openBackup(state.original);
+      const other = !flasher.sameStick(calibration, state.calibration);
+      source = await flasher.backupSource(state.original, state.sectors, other ? state.calibration : null);
+      if (other) log("The backup's modem data differs from this stick's, which is kept.");
     } catch (error) {
       state.original = null;
       throw error;
     }
   }
+  const key = await keyOf(state.calibration);
+  remember([...new Set([...unfinished(), key])]);
   const progress = { write: progressOf("Writing"), check: null };
   try {
     await flasher.flash(state.firehose, source, (stage, done, total) => {
@@ -199,14 +229,13 @@ async function flash(linux) {
       progress[stage](done, total);
     });
   } catch (error) {
-    await state.link.close();
-    state.firehose = null;
+    await disconnect();
     log(`${error.name}: ${error.message}`);
     throw new Error(`${error.message} The flash did not finish, but you can start again: unplug the stick, plug it in with the button held, connect, and choose your backup in step 3.`);
   }
-  await state.firehose.restart();
-  await state.link.close();
-  Object.assign(state, { firehose: null, saved: false });
+  remember(unfinished().filter((other) => other !== key));
+  await state.firehose.restart().catch((error) => log(`restart: ${error.message}`)); // it is unplugged next anyway
+  await disconnect();
   show(linux ? "Done. Everything was written and checked." : "Done. The original system is back. Unplug the stick and plug it in normally.");
   $("done").hidden = !linux;
   if (linux) $("done").scrollIntoView({ behavior: "smooth" });

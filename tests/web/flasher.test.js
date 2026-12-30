@@ -92,14 +92,27 @@ describe("web flasher", { concurrency: true }, () => {
     const before = stock();
     const { stick, firehose } = await start(before.slice());
     const parts = [];
-    await flasher.backUp(firehose, STICK, { write: async (piece) => parts.push(piece.slice()) });
+    const checksum = await flasher.backUp(firehose, STICK, { write: async (piece) => parts.push(piece.slice()) });
     const backup = new Blob(parts);
+    assert.equal(await flasher.checksum(backup), checksum);
     equal(new Uint8Array(await backup.arrayBuffer()), before, "backup");
     const opened = await flasher.openBackup(backup);
     assert.deepEqual([opened.isFull, opened.isLinux, opened.sectors], [true, false, STICK]);
     stick.storage.fill(0xee);
     await flasher.flash(firehose, await flasher.backupSource(backup, STICK));
     equal(stick.storage, before, "restored");
+  });
+
+  test("another stick's backup does not replace this stick's own modem data", async () => {
+    const [before, other] = [stock(), makeDisk(STICK, lay([["boot", 64], ...UNIQUE.toReversed(), ["system", 9000]], 2048), byte(50))];
+    const { stick, firehose } = await start(before.slice());
+    const own = await flasher.readCalibration(firehose, parseTable(before));
+    const { calibration } = await flasher.openBackup(new Blob([other]));
+    assert.equal(flasher.sameStick(calibration, own), false);
+    assert.equal(flasher.sameStick(own, new Map([...calibration, ["modemst2", own.get("modemst2")]])), true);
+    await flasher.flash(firehose, await flasher.backupSource(new Blob([other]), STICK, own));
+    for (const [name] of UNIQUE) equal(part(stick.storage, name), part(name === "modem" ? other : before, name), name);
+    equal(part(stick.storage, "system"), part(other, "system"), "system");
   });
 
   test("the small backup keeps the modem data and the stick's size", async () => {

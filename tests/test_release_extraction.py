@@ -51,6 +51,21 @@ class TestExtraction(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(releases.prepare_custom_raw_image(image, self.root), (False, None))
 
+    def test_same_tag_and_name_in_two_repos_are_different_images(self):
+        def download(url, path, **_):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("full_emmc.bin", url)
+            return True
+
+        for owner in ("one", "two"):
+            url = f"https://github.com/{owner}/openstick-installer/releases/download/v1/{self.zip.name}"
+            with patch.object(releases, "download_with_progress", download), contextlib.redirect_stdout(io.StringIO()):
+                ok, folder = releases.download_and_extract_asset(
+                    {"name": self.zip.name, "browser_download_url": url}, "v1", self.root)
+            self.assertTrue(ok)
+            self.assertEqual((folder / "full_emmc.bin").read_text(), url)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -29,9 +29,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release list --limit 100 --json tagName,isDraft,createdAt \
-            --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("ufi003-image-"))] | sort_by(.createdAt) | last.tagName // empty')
+          tag=$(gh release list --limit 100 --json tagName,isDraft,publishedAt \
+            --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("ufi003-image-"))] | sort_by(.publishedAt) | last.tagName // empty')
           [ -n "$tag" ] || { echo "No release named ufi003-image-..." >&2; exit 1; }
+          gh release view "$tag" --json body --jq .body | grep -q "own SSH keys" ||
+            { echo "$tag gives every stick the same SSH keys. Build a new image first." >&2; exit 1; }
           gh release download "$tag" --dir image
           cd image && sha256sum --check SHA256SUMS.txt
 

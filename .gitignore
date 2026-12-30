@@ -183,6 +183,7 @@ cython_debug/
 .cursorindexingignore
 
 # OpenStick Installer specific
+!web/lib/
 backups/*
 !backups/.gitkeep
 calibration/*.bin

@@ -56,7 +56,10 @@
       <details id="linux">
         <summary>Linux: allow your browser to use the stick, once</summary>
         <p>Run this in a terminal, then plug the stick in again with the button held:</p>
-        <pre>echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="05c6", ATTR{idProduct}=="9008", MODE="0666", RUN+="/bin/sh -c '"'"'echo -n $kernel:1.0 > /sys/bus/usb/drivers/qcserial/unbind'"'"'"' | sudo tee /etc/udev/rules.d/99-openstick.rules
+        <pre>sudo tee /etc/udev/rules.d/99-openstick.rules &lt;&lt;'END'
+SUBSYSTEM=="usb", ATTR{idVendor}=="05c6", ATTR{idProduct}=="9008", MODE="0666"
+ACTION=="bind", SUBSYSTEM=="usb", DRIVER=="qcserial", ATTRS{idVendor}=="05c6", ATTRS{idProduct}=="9008", RUN+="/bin/sh -c 'echo -n %k &gt; /sys/bus/usb/drivers/qcserial/unbind'"
+END
 sudo udevadm control --reload</pre>
       </details>
       <button id="connect" disabled>Connect</button>
