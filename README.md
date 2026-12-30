@@ -144,6 +144,7 @@ openstick-installer/
 │   └── README.md
 ├── docs/                    # Board guides (docs/ufi003/) and pictures (docs/images/)
 ├── scripts/                 # Image builders and on-dongle extras (scripts/dongle/)
+├── web/                     # Web flasher, see web/README.md
 ├── loaders/                 # Qualcomm Firehose programmers (prog_emmc_firehose_8916.mbn)
 ├── openstick/               # Core engine
 │   ├── adb.py               # ADB management and reboot helper

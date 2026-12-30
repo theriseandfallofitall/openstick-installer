@@ -1,0 +1,45 @@
+name: Publish Web Flasher
+
+# Puts the web flasher on GitHub Pages, with the newest UFI003 image from this repository's releases.
+# Only runs when started by hand. Pages must be set to "GitHub Actions" in the repository's settings.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test the flasher
+        run: node --test tests/web/*.test.js
+
+      - name: Get the newest image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --limit 100 --json tagName,isDraft,createdAt \
+            --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("ufi003-image-"))] | sort_by(.createdAt) | last.tagName // empty')
+          [ -n "$tag" ] || { echo "No release named ufi003-image-..." >&2; exit 1; }
+          gh release download "$tag" --dir image
+          cd image && sha256sum --check SHA256SUMS.txt
+
+      - run: python3 scripts/build_web.py --image image/openstick-ufi003-linux.zip
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/web
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
