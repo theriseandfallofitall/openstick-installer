@@ -80,7 +80,7 @@ class TestLook(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), patch("openstick.ui.print_disclaimer"):
             ui.print_banner()
-        self.assertLessEqual(len(out.getvalue().strip("\n").split("\n")), 10)
+        self.assertLessEqual(len(out.getvalue().strip("\n").split("\n")), 12)
 
 
 class TestLiveLine(unittest.TestCase):

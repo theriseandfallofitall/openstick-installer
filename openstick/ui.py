@@ -55,7 +55,12 @@ def print_banner():
         f"  | [] [] |   {label:<32}(o) |\n"
         "  '-------'---------------------------------------'"
     )
-    banner = f"{style.paint(logo, style.CYAN)}\n{stick}\n"
+    credits = (
+        "  Fork by TROFIA   github.com/theriseandfallofitall\n"
+        "  Original by      Evgeny Basistiy, github.com/Basistiy/openstick-installer\n"
+        "  Everyone else    see Credits in README.md"
+    )
+    banner = f"{style.paint(logo, style.CYAN)}\n{stick}\n{credits}\n"
     print(banner)
     print_disclaimer()
 
