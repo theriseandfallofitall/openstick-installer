@@ -16,7 +16,7 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts" / "dongle"
 SYSTEM_PATH = re.compile(r"(?<![\w.$}/])/(?=(?:etc|var|root|run|usr|home|boot|opt|srv|sys|lib|dev/net)\b)")
-TOOLS = ("sh cat sed awk grep od tr cut sort head tail mkdir rm mv cp chmod touch dirname wc "
+TOOLS = ("sh mktemp cat sed awk grep od tr cut sort head tail mkdir rm mv cp chmod touch dirname wc "
          "zcat gzip timeout setsid flock").split()
 
 

@@ -75,6 +75,8 @@ def show_board_menu(include_release: bool = True) -> DeviceModel:
     max_idx = release_idx if release_idx is not None else custom_idx
 
     print("\n[+] Step 1: Select your target board")
+    if include_release:
+        print("    Step 3 then asks: install Linux, or restore the stock backup")
     print("-" * 55)
     for idx, dev in enumerate(devices, start=1):
         print(f"  [{idx}] {dev.name} - Qualcomm MSM8916")
