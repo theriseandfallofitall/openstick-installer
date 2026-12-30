@@ -2,7 +2,7 @@
 import { Firehose, SECTOR } from "./firehose.js";
 import { TABLE_SECTORS, crc32, fitTable, parseTable } from "./partitions.js";
 import { startLoader } from "./sahara.js";
-import { MIB, concat } from "./usb.js";
+import { MIB, TimeoutError, concat } from "./usb.js";
 import { listZip, makeZip, openZipFile } from "./zip.js";
 
 // What makes each stick unique: its IMEI and radio settings. The names are the same as in openstick/edl.py.
@@ -14,7 +14,17 @@ export async function connect(link, loader, log) {
   const started = await startLoader(link, loader, log);
   log(started ? "loader started" : "no hello from the chip: a loader is already running");
   const firehose = new Firehose(link, log);
-  await firehose.configure();
+  // On a real stick, a loader that had just started stayed silent until the connection was opened again
+  for (let round = 1; ; round++) {
+    if (started || round > 1) await link.reopen();
+    try {
+      await firehose.configure();
+      break;
+    } catch (error) {
+      if (!(error instanceof TimeoutError) || round === 4) throw error;
+      log("the loader is silent, opening the connection again");
+    }
+  }
   log(`loader ready, ${firehose.payload} bytes at a time`);
   return firehose;
 }

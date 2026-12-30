@@ -48,7 +48,7 @@ export class Firehose {
   async configure() {
     await this.#drain(); // the loader's greeting
     // A loader that has only just started may miss the first tries, or answer several at once
-    for (let attempt = 1; attempt <= 8; attempt++) {
+    for (let attempt = 1; attempt <= 5; attempt++) {
       await this.#command("configure", {
         MemoryName: "eMMC", Verbose: 0, AlwaysValidate: 0, MaxDigestTableSizeInBytes: 2048,
         MaxPayloadSizeToTargetInBytes: this.payload, ZLPAwareHost: 1, SkipStorageInit: 0, SkipWrite: 0,
@@ -57,8 +57,8 @@ export class Firehose {
       try {
         answer = await this.#response(3000);
       } catch (error) {
-        if (!(error instanceof TimeoutError)) throw error;
-        this.log(`no answer to the settings, try ${attempt}`);
+        if (!(error instanceof TimeoutError) || attempt > 1) throw error;
+        this.log("no answer to the settings yet");
         continue;
       }
       const size = Number(answer.MaxPayloadSizeToTargetInBytes) || this.payload;

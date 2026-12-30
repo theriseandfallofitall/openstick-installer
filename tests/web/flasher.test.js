@@ -109,6 +109,13 @@ describe("web flasher", { concurrency: true }, () => {
     assert.ok((await flasher.inspect(firehose)).table);
   });
 
+  test("a loader that is silent until the connection is opened again", async () => {
+    const { firehose } = await start(stock(), { stuck: true, quiet: true });
+    assert.ok((await flasher.inspect(firehose)).table);
+    const link = new UsbLink(new FakeStick(stock(), { running: true, deaf: 4 }));
+    assert.ok((await flasher.inspect(await flasher.connect(link, new Uint8Array(1), () => {}))).table);
+  });
+
   test("a failed read is not taken for bad modem data", async () => {
     const { stick, firehose } = await start(stock());
     const { table } = await flasher.inspect(firehose);

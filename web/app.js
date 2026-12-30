@@ -134,7 +134,7 @@ async function connect() {
 
 const reconnect = (error) => {
   log(`${error.name}: ${error.message}`);
-  return new Error(`The connection to the stick failed. Nothing on it has changed. Unplug it, plug it in again with the button held, then click Connect. (${error.message})`);
+  return new Error(`The connection to the stick failed. Nothing on it has changed. Click Connect once more. If that fails too, unplug it, plug it in again with the button held, and click Connect. (${error.message})`);
 };
 
 async function look(firehose) {

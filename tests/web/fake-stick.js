@@ -6,8 +6,8 @@ export const SECTOR = 512;
 const text = (bytes) => new TextDecoder("latin1").decode(bytes);
 
 export class FakeStick {
-  constructor(storage, { payload = 1048576, running = false, loader = new Uint8Array(3000).fill(7), deaf = 0, quiet = false } = {}) {
-    Object.assign(this, { storage, payload, running, loader, deaf, quiet });
+  constructor(storage, { payload = 1048576, running = false, loader = new Uint8Array(3000).fill(7), deaf = 0, quiet = false, stuck = false } = {}) {
+    Object.assign(this, { storage, payload, running, loader, deaf, quiet, stuck });
     this.received = new Uint8Array(loader.length);
     this.queue = [];
     this.waiting = null;
@@ -18,9 +18,15 @@ export class FakeStick {
         { type: "bulk", direction: "in", endpointNumber: 1 }, { type: "bulk", direction: "out", endpointNumber: 2 }] }] }],
     };
   }
-  async open() { if (!this.running) this.#words(1, 0x30, 2, 1, 0x400, 0, 0, 0, 0, 0, 0, 0); }
+  async open() {
+    if (this.running) this.stuck = false; // a fresh connection helps
+    if (!this.running) this.#words(1, 0x30, 2, 1, 0x400, 0, 0, 0, 0, 0, 0, 0);
+  }
   async claimInterface() {}
-  async close() {}
+  async close() {
+    this.waiting?.reject(new Error("The transfer was cancelled."));
+    this.waiting = null;
+  }
 
   #words(...values) { this.#answer(new Uint8Array(new Uint32Array(values).buffer)); }
   #xml(body) { this.#answer(new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8" ?>\n<data>\n${body}\n</data>`)); }
@@ -42,7 +48,7 @@ export class FakeStick {
     if (size % 512) throw new Error("a read has to be whole packets");
     return new Promise((resolve, reject) => {
       if (this.unplugged) return reject(new Error("The device was disconnected."));
-      this.waiting = { size, resolve };
+      this.waiting = { size, resolve, reject };
       this.#serve();
     });
   }
@@ -78,6 +84,7 @@ export class FakeStick {
   }
 
   #command(xml) {
+    if (this.stuck) return;
     const value = (name) => xml.match(new RegExp(`${name}="([^"]*)"`))?.[1];
     const [start, count] = [Number(value("start_sector")), Number(value("num_partition_sectors"))];
     const fits = (start + count) * SECTOR <= this.storage.length;

@@ -33,6 +33,14 @@ export class UsbLink {
     }
   }
 
+  /** Start the connection afresh, without unplugging. A read that is still waiting ends here. */
+  async reopen() {
+    await this.close();
+    this.pending = null;
+    this.rest = new Uint8Array(0);
+    await this.open();
+  }
+
   /** What the stick sends next, in one USB transfer. `size` must be a multiple of 512. */
   async receive(timeout, size = 16384) {
     if (this.rest.length) {
