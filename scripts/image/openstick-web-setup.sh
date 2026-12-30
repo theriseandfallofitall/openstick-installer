@@ -42,6 +42,14 @@ if [ "$size" -eq 0 ] || [ "$size" -gt 7680 ] || [ "$(sha256sum < "$answers" | cu
     exit 1
 fi
 
+# The setup expects a stick that has finished starting. Wi-Fi loads its firmware first.
+timeout 180 systemctl is-system-running --wait >/dev/null 2>&1 || true
+waited=0
+until { [ -e /sys/class/net/wlan0 ] && [ -e /sys/class/net/usb0 ]; } || [ "$waited" -ge 90 ]; do
+    waited=$((waited + 1))
+    sleep 1
+done
+
 # Pulling the stick out halfway is normal, so the next start tries again, but not for ever
 count=$(cat "$tries" 2>/dev/null || echo 0)
 case "$count" in ''|*[!0-9]*) count=0 ;; esac
@@ -52,14 +60,6 @@ if [ "$count" -ge 3 ]; then
 fi
 echo "$((count + 1))" > "$tries"
 sync
-
-# The setup expects a stick that has finished starting. Wi-Fi loads its firmware first.
-timeout 180 systemctl is-system-running --wait >/dev/null 2>&1 || true
-waited=0
-until { [ -e /sys/class/net/wlan0 ] && [ -e /sys/class/net/usb0 ]; } || [ "$waited" -ge 90 ]; do
-    waited=$((waited + 1))
-    sleep 1
-done
 
 rm -f "$note"
 code=0
