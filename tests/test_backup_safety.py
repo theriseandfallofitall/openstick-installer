@@ -131,14 +131,15 @@ class TestBackupFailClosed(unittest.TestCase):
         with patch("main.PROJECT_ROOT", self.root), \
              patch("main.prompt_backup_partitions", return_value=True), \
              patch("main.handle_partition_backup", return_value=(False, None)), \
-             patch("main.show_action_menu") as mock_menu, \
+             patch("main.show_action_menu", return_value="linux"), \
+             patch("main.handle_linux_install") as mock_install, \
              patch("sys.stdout", io.StringIO()), \
              patch("sys.stderr", io.StringIO()):
             with self.assertRaises(SystemExit) as cm:
                 main_module.main()
 
         self.assertEqual(cm.exception.code, 1)
-        mock_menu.assert_not_called()
+        mock_install.assert_not_called()
 
 
 if __name__ == "__main__":

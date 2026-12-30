@@ -1,0 +1,38 @@
+name: Build UFI003 Image
+
+# Builds the UFI003 image with the desktop and basic tools in it, and adds it to a pre-release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack the original root file system
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q -r requirements.txt
+          .venv/bin/python scripts/build_ufi003_image.py --unpack-rootfs rootfs.img
+
+      - name: Add the desktop and basic tools
+        run: sudo sh scripts/add_packages_to_rootfs.sh rootfs.img
+
+      - name: Build and check the image
+        run: |
+          .venv/bin/python scripts/build_ufi003_image.py --rootfs rootfs.img
+          cd dist && sha256sum openstick-ufi003-linux.zip | tee SHA256SUMS.txt
+
+      - name: Add it to a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ufi003-image-$(date -u +%Y%m%d-%H%M)" --prerelease --target "$GITHUB_SHA" \
+            --title "UFI003 image $(date -u +%F)" \
+            --notes "Debian for UFI003 dongles with the desktop and basic tools included." \
+            dist/openstick-ufi003-linux.zip dist/SHA256SUMS.txt

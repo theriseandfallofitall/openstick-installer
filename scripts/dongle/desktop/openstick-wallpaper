@@ -1,0 +1,32 @@
+#!/bin/sh
+# Change your wallpaper: openstick-wallpaper NAME. Without a name it lists them.
+set -eu
+dir=/usr/local/lib/openstick-desktop/wallpapers
+name=${1:-}
+if [ -z "$name" ] || [ ! -f "$dir/$name.png" ]; then
+    echo "usage: $0 NAME, one of:" >&2
+    for file in "$dir"/*.png; do basename "$file" .png >&2; done
+    exit 2
+fi
+case "$name" in
+    layers) color=rgb:19/00/52 ;;
+    stick-right) color=rgb:08/0c/10 ;;
+    *) color=rgb:19/18/19 ;;
+esac
+
+# The folder IceWM itself reads
+if [ -n "${ICEWM_PRIVCFG:-}" ]; then config=$ICEWM_PRIVCFG
+elif [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/icewm" ]; then config=${XDG_CONFIG_HOME:-$HOME/.config}/icewm
+else config=$HOME/.icewm; fi
+mkdir -p "$config"
+own=$config/prefoverride
+from=$own
+[ -e "$own" ] || from=/etc/X11/icewm/prefoverride
+{
+    [ ! -e "$from" ] || grep -vE '^DesktopBackground(Image|Color|Center|Scaled)=' "$from" || true
+    printf 'DesktopBackgroundCenter=0\nDesktopBackgroundScaled=1\nDesktopBackgroundColor="%s"\nDesktopBackgroundImage="%s"\n' \
+        "$color" "$dir/$name.png"
+} > "$own.new"
+mv "$own.new" "$own"
+
+[ -z "${DISPLAY:-}" ] || icewmbg --replace >/dev/null 2>&1 &

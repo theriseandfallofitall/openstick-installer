@@ -69,6 +69,23 @@ def collect_release_files(repo_root: Path) -> Dict[str, Tuple[Path, bool]]:
                     rel_path = path.relative_to(repo_root).as_posix()
                     files[rel_path] = (path, True)
 
+    # Wi-Fi, desktop and USB drive setup that runs on the dongle
+    dongle_dir = repo_root / "scripts" / "dongle"
+    if dongle_dir.is_dir():
+        for path in sorted(dongle_dir.rglob("*")):
+            if path.is_file() and not path.name.startswith("."):
+                files[path.relative_to(repo_root).as_posix()] = (path, path.suffix == ".sh")
+
+    # The UFI003 image is built by the user, and the README links to these pages
+    builder = repo_root / "scripts" / "build_ufi003_image.py"
+    if builder.is_file():
+        files["scripts/build_ufi003_image.py"] = (builder, True)
+    docs_dir = repo_root / "docs"
+    if docs_dir.is_dir():
+        for path in sorted(docs_dir.rglob("*")):
+            if path.is_file() and not path.name.startswith("."):
+                files[path.relative_to(repo_root).as_posix()] = (path, False)
+
     # 3. Dedicated directories with placeholders / documentation
     # Loaders
     loaders_dir = repo_root / "loaders"
@@ -138,8 +155,14 @@ def create_zip_archive(files: Dict[str, Tuple[Path, bool]], dest_zip: Path) -> P
         # Write files
         for archive_path, (src, is_exec) in sorted(files.items()):
             content = src.read_bytes()
+            if is_exec or (archive_path.startswith("scripts/dongle/") and src.suffix != ".png"):
+                # A Windows checkout can have CRLF, which breaks the #! line
+                content = content.replace(b"\r\n", b"\n")
+            elif src.suffix == ".bat":
+                content = content.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
             info = zipfile.ZipInfo(archive_path, dt)
             info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3  # Unix, so the permissions below also count when built on Windows
             if is_exec:
                 info.external_attr = 0o100755 << 16  # executable: -rwxr-xr-x
             else:

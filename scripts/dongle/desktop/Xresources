@@ -1,0 +1,6 @@
+! openstick-desktop: dark terminal, read through XENVIRONMENT
+*VT100*background: #191819
+*VT100*foreground: #dcdcdc
+*VT100*cursorColor: #5ff0a8
+*VT100*color4: #5c8dff
+*VT100*color12: #86aaff

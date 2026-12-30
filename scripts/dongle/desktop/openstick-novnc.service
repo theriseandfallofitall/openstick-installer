@@ -1,0 +1,10 @@
+[Unit]
+Description=Browser access to the desktop (started on demand)
+BindsTo=openstick-novnc.socket
+After=openstick-novnc.socket
+
+[Service]
+User=user
+StandardInput=socket
+StandardOutput=journal
+ExecStart=/usr/bin/websockify --inetd --idle-timeout=600 --web /usr/share/novnc 127.0.0.1:5901

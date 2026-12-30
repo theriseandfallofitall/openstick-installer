@@ -200,7 +200,7 @@ def show_adb_guidance(device: DeviceModel):
     print("    3. Plug stick into USB - installer will reboot it automatically.")
     print("  - If stick is running Linux (Debian):")
     print("    1. SSH to the stick:  ssh user@192.168.5.1  (Password: 1)")
-    print("    2. Run command:       sudo systemctl reboot bootloader")
+    print("    2. Run command:       sudo systemctl reboot --reboot-argument=bootloader")
     print("    3. The installer will catch it in Fastboot and reboot into EDL mode.")
     print("  - If stick is in Fastboot mode:")
     print("    Run command:         fastboot oem reboot-edl")

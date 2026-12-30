@@ -1,0 +1,13 @@
+[Unit]
+Description=IceWM desktop over VNC (started on demand)
+# Stops when the proxy exits after 10 minutes without a viewer
+StopWhenUnneeded=yes
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=user
+WorkingDirectory=/home/user
+Environment=HOME=/home/user SHELL=/bin/bash LANG=C.UTF-8
+RuntimeDirectory=openstick-desktop
+ExecStart=/usr/local/lib/openstick-desktop/openstick-desktop-session

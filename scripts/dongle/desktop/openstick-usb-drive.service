@@ -1,0 +1,13 @@
+[Unit]
+Description=Show the desktop launcher as a USB drive
+After=usb-gadget.service
+Requires=usb-gadget.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/openstick-desktop/openstick-usb-drive add
+ExecStop=/usr/local/lib/openstick-desktop/openstick-usb-drive remove
+
+[Install]
+WantedBy=usb-gadget.target

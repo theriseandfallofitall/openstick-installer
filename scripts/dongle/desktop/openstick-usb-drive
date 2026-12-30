@@ -1,0 +1,53 @@
+#!/bin/sh
+# Add or remove the launcher drive on the running USB gadget. USB networking
+# drops for a few seconds while the computer sees the dongle again.
+set -eu
+g=/sys/kernel/config/usb_gadget/rndis
+f=$g/functions/mass_storage.launcher
+img=/var/lib/openstick-desktop/launcher.img
+
+n=0
+until [ -n "$(cat "$g/UDC" 2>/dev/null)" ]; do
+    n=$((n + 1))
+    [ "$n" -le 50 ] || { echo "USB gadget is not running" >&2; exit 1; }
+    sleep 0.2
+done
+udc=$(cat "$g/UDC")
+cfg=$(ls -d "$g"/configs/*.1)
+rebind() { echo "$udc" > "$g/UDC"; }
+
+case "${1:-}" in
+add)
+    [ ! -e "$f" ] || exit 0
+    modprobe usb_f_mass_storage
+    echo "" > "$g/UDC"
+    trap rebind EXIT
+    # Windows remembers the driver and descriptors per serial and version, so
+    # the network+drive device must not look like the network-only one.
+    echo 0x0002 > "$g/bcdDevice"
+    echo 0xEF > "$g/bDeviceClass"
+    echo 0x02 > "$g/bDeviceSubClass"
+    echo 0x01 > "$g/bDeviceProtocol"
+    echo openstick-desktop > "$g/strings/0x409/serialnumber"
+    mkdir "$f"
+    echo 1 > "$f/lun.0/removable"
+    echo 1 > "$f/lun.0/ro"
+    echo "OpenStk Launcher" > "$f/lun.0/inquiry_string"
+    echo "$img" > "$f/lun.0/file"
+    ln -s "$f" "$cfg/mass_storage.launcher"
+    ;;
+remove)
+    [ -e "$f" ] || exit 0
+    echo "" > "$g/UDC"
+    trap rebind EXIT
+    rm -f "$cfg/mass_storage.launcher"
+    rmdir "$f"
+    echo 0x0001 > "$g/bcdDevice"
+    echo 0 > "$g/bDeviceClass"
+    echo 0 > "$g/bDeviceSubClass"
+    echo 0 > "$g/bDeviceProtocol"
+    echo 0123456789 > "$g/strings/0x409/serialnumber"
+    ;;
+*)
+    echo "usage: $0 add|remove" >&2; exit 2 ;;
+esac

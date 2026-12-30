@@ -1,0 +1,10 @@
+[Unit]
+Description=Pass viewers to the desktop, and stop it when unused
+Requires=openstick-desktop-proxy.socket
+# Also stop when the desktop ends by itself, so the next viewer starts a new one
+BindsTo=openstick-desktop.service
+After=openstick-desktop.service openstick-desktop-proxy.socket
+
+[Service]
+User=user
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=10min 127.0.0.1:5902

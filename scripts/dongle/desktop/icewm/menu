@@ -1,0 +1,13 @@
+# openstick-desktop: start menu. Your own ~/.icewm/menu replaces it.
+prog Terminal ! x-terminal-emulator -ls
+prog Files ! pcmanfm
+prog "Web Browser" ! netsurf-gtk
+menu Wallpaper folder {
+    prog "Stick, stacked" ! /usr/local/lib/openstick-desktop/openstick-wallpaper stick-stacked
+    prog "Stick, right" ! /usr/local/lib/openstick-desktop/openstick-wallpaper stick-right
+    prog "Stick, large" ! /usr/local/lib/openstick-desktop/openstick-wallpaper stick-large
+    prog "Stick, corner" ! /usr/local/lib/openstick-desktop/openstick-wallpaper stick-corner
+    prog "Layers" ! /usr/local/lib/openstick-desktop/openstick-wallpaper layers
+}
+separator
+includeprog icewm-menu-fdo --seps -d1400 -D1650 -S --limit-max-len=42

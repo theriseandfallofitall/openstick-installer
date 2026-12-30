@@ -1,0 +1,13 @@
+[Unit]
+Description=Browser access to the desktop, over USB only
+
+[Socket]
+ListenStream=192.168.5.1:6080
+# The address only exists while a computer is attached
+FreeBind=yes
+# Without this, computers on the dongle's hotspot could open the desktop too
+BindToDevice=usb0
+
+[Install]
+# usb0 is made again whenever the USB connection restarts
+WantedBy=sys-subsystem-net-devices-usb0.device

@@ -1,0 +1,11 @@
+[Unit]
+Description=Compressed swap in RAM
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/openstick-desktop/openstick-zram
+ExecStop=/usr/sbin/swapoff /dev/zram0
+
+[Install]
+WantedBy=multi-user.target

@@ -1,10 +1,12 @@
 """ADB communication and management for OpenStick devices."""
 
+import os
 import re
 import shutil
 import subprocess
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import List, Optional
 
 
@@ -18,6 +20,19 @@ class AdbDevice:
     @property
     def is_ready(self) -> bool:
         return self.state == "device"
+
+
+def _add_android_sdk_to_path() -> None:
+    """Use adb/fastboot from an Android Studio SDK (Windows default folder) when they are not in PATH."""
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if not local_app_data or shutil.which("adb"):
+        return
+    tools = Path(local_app_data) / "Android" / "Sdk" / "platform-tools"
+    if (tools / "adb.exe").is_file():
+        os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + str(tools)
+
+
+_add_android_sdk_to_path()
 
 
 def is_adb_available() -> bool:
@@ -59,6 +74,28 @@ def get_adb_devices() -> List[AdbDevice]:
                     product = p.split("product:", 1)[1]
             devices.append(AdbDevice(serial=serial, state=state, model=model, product=product))
     return devices
+
+
+def get_platform(serial: str) -> str:
+    """Chipset an Android device reports, such as 'msm8916', or '' if it cannot be read."""
+    try:
+        res = subprocess.run(
+            ["adb", "-s", serial, "shell", "getprop", "ro.board.platform"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        return (res.stdout or "").strip().lower()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def get_stick_candidates() -> List[AdbDevice]:
+    """
+    Ready ADB devices that can be a stick. Phones and tablets are often connected too, and
+    must never be rebooted or flashed, so anything that does not report the stick's chipset is left out.
+    """
+    return [d for d in get_adb_devices() if d.is_ready and get_platform(d.serial) == "msm8916"]
 
 
 def _is_adb_root(cmd_prefix: List[str]) -> bool:

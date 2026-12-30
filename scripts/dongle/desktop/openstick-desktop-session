@@ -1,0 +1,23 @@
+#!/bin/sh
+# Start the screen server, wait until it accepts programs, then start IceWM.
+set -eu
+ready=$RUNTIME_DIRECTORY/display
+rm -f "$ready"
+mkfifo -m 600 "$ready"
+
+# -noreset: without it the server restarts when its first program exits.
+Xtigervnc :1 -noreset -localhost -rfbport 5902 -SecurityTypes VncAuth \
+    -PasswordFile /etc/openstick-desktop/vncpasswd \
+    -geometry 1280x720 -AcceptSetDesktopSize=0 -depth 16 -nolisten tcp -desktop OpenStick \
+    -displayfd 3 3>"$ready" &
+xpid=$!
+if ! read -r display < "$ready"; then
+    echo "X server did not start" >&2
+    exit 1
+fi
+# Dark terminal, and the dark version of the theme that GTK 3 has built in
+export XENVIRONMENT=/usr/local/lib/openstick-desktop/Xresources GTK_THEME=Adwaita:dark
+# Logging out ends the X server too, so the next viewer gets a fresh desktop
+(DISPLAY=:$display icewm-session; kill "$xpid") &
+systemd-notify --ready
+wait "$xpid" || true

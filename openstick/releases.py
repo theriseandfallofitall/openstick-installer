@@ -260,7 +260,7 @@ def download_and_extract_asset(
     try:
         extract_dir.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(str(zip_path), "r") as z:
-            z.extractall(str(extract_dir))
+            extract_with_progress(z, str(extract_dir))
 
         # Remove macOS and documentation metadata files
         for f in extract_dir.iterdir():
@@ -275,6 +275,39 @@ def download_and_extract_asset(
     except Exception as e:
         print(f"[-] Failed to extract zip: {e}", file=sys.stderr)
         return False, None
+
+
+def extract_with_progress(archive: zipfile.ZipFile, dest) -> None:
+    """
+    Unpack into dest with a progress line, as images are several GB. dest only appears once
+    everything is unpacked, so an interrupted run can never leave part of an image to be flashed.
+    """
+    final = Path(dest).resolve()
+    root = final.with_name(final.name + ".part")
+    shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True)
+    total = sum(info.file_size for info in archive.infolist()) or 1
+    done, shown = 0, -1
+    for info in archive.infolist():
+        target = (root / info.filename).resolve()
+        if target != root and root not in target.parents:
+            raise ValueError(f"Unsafe path in archive: {info.filename}")
+        if info.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with archive.open(info) as src, open(target, "wb") as dst:
+            while chunk := src.read(1024 * 1024):
+                dst.write(chunk)
+                done += len(chunk)
+                percent = done * 100 // total
+                if percent != shown:
+                    shown = percent
+                    print(f"\r    Unpacking [{'#' * (percent // 4):-<25}] {percent:3d}%", end="", flush=True)
+    print()
+    if final.exists():
+        shutil.rmtree(final)
+    root.rename(final)
 
 
 def extract_local_release_zip(
@@ -303,7 +336,7 @@ def extract_local_release_zip(
     try:
         extract_dir.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(str(zip_path), "r") as z:
-            z.extractall(str(extract_dir))
+            extract_with_progress(z, str(extract_dir))
         print(f"[+] Extracted local firmware files to: {extract_dir.relative_to(project_root)}")
         return True, extract_dir
     except Exception as e:
@@ -347,7 +380,7 @@ def extract_custom_image_archive(
     try:
         extract_dir.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(str(zip_path), "r") as z:
-            z.extractall(str(extract_dir))
+            extract_with_progress(z, str(extract_dir))
 
         for f in extract_dir.iterdir():
             if f.is_file() and (f.suffix.lower() in [".txt", ".md", ".json", ".zip", ".log"] or f.name.startswith(".")):
@@ -433,5 +466,6 @@ def prepare_custom_raw_image(
         shutil.copyfile(image_path, working_copy)
         return True, working_copy
     except OSError as e:
-        print(f"[!] Could not create working copy in .cache ({e}). Using original image directly.")
-        return True, image_path
+        # Never fall back to the original: calibration is written into the image that gets flashed
+        print(f"[-] Could not create a working copy in .cache: {e}", file=sys.stderr)
+        return False, None

@@ -112,7 +112,7 @@ class TestMain(unittest.TestCase):
         self.assertIn("JZ08V51 Battery & LCD Utilities:", output)
 
     @patch("sys.argv", ["main.py", "--dry-run"])
-    @patch("builtins.input", side_effect=["5", "y", "1", "/mock/custom_image.bin"])
+    @patch("builtins.input", side_effect=["6", "y", "1", "/mock/custom_image.bin"])
     def test_main_custom_board_interactive_flow_dry_run(self, mock_input):
         captured = io.StringIO()
         with patch("main.PROJECT_ROOT", self.test_dir), patch("sys.stdout", captured):
@@ -182,7 +182,7 @@ class TestMain(unittest.TestCase):
         self.assertIn("RELEASE IMAGE GENERATION COMPLETED SUCCESSFULLY", output)
 
     @patch("sys.argv", ["main.py", "--dry-run"])
-    @patch("builtins.input", side_effect=["6", "4"])
+    @patch("builtins.input", side_effect=["7", "4"])
     def test_main_interactive_create_release_from_main_menu_dry_run(self, mock_input):
         captured = io.StringIO()
         with patch("main.PROJECT_ROOT", self.test_dir), patch("sys.stdout", captured):
@@ -206,6 +206,7 @@ class TestMain(unittest.TestCase):
 
     @patch("openstick.edl.is_edl_connected", return_value=False)
     @patch("openstick.fastboot.get_fastboot_devices", return_value=[])
+    @patch("openstick.adb.get_platform", new=lambda serial: "msm8916")
     @patch("openstick.adb.get_adb_devices")
     @patch("openstick.adb.get_device_imei", return_value=None)
     @patch("openstick.adb.prepare_root")
@@ -286,6 +287,7 @@ class TestMain(unittest.TestCase):
 
     @patch("openstick.edl.is_edl_connected", return_value=False)
     @patch("openstick.fastboot.get_fastboot_devices", return_value=[])
+    @patch("openstick.adb.get_platform", new=lambda serial: "msm8916")
     @patch("openstick.adb.get_adb_devices")
     @patch("openstick.adb.prepare_root")
     @patch("openstick.adb.get_device_imei", return_value="867530901234565")
@@ -303,6 +305,7 @@ class TestMain(unittest.TestCase):
 
     @patch("openstick.edl.is_edl_connected", return_value=False)
     @patch("openstick.fastboot.get_fastboot_devices", return_value=[])
+    @patch("openstick.adb.get_platform", new=lambda serial: "msm8916")
     @patch("openstick.adb.get_adb_devices")
     @patch("openstick.adb.prepare_root")
     @patch("openstick.adb.get_device_imei", side_effect=[None, "867530901234565"])
@@ -392,6 +395,7 @@ class TestMain(unittest.TestCase):
              patch("openstick.edl.is_edl_connected", return_value=True), \
              patch("openstick.edl.flash_raw_emmc_via_edl", return_value=True), \
              patch("openstick.network.wait_for_debian_boot", return_value="192.168.5.1"), \
+             patch("openstick.network.ensure_stick_led_test"), \
              patch("openstick.network.get_stick_imei", return_value="867530901234565") as mock_ssh_imei, \
              patch("sys.stdout", captured):
             ok = handle_linux_install(device, dry_run=False, backup_dir=backup_dir)
@@ -424,6 +428,7 @@ class TestMain(unittest.TestCase):
              patch("openstick.edl.is_edl_connected", return_value=True), \
              patch("openstick.edl.flash_raw_emmc_via_edl", return_value=True), \
              patch("openstick.network.wait_for_debian_boot", return_value="192.168.5.1"), \
+             patch("openstick.network.ensure_stick_led_test"), \
              patch("openstick.network.get_stick_imei", return_value="867530901234565"), \
              patch("sys.stdout", io.StringIO()):
             ok = handle_linux_install(device, dry_run=False, backup_dir=None)
@@ -466,6 +471,7 @@ class TestMain(unittest.TestCase):
              patch("openstick.edl.is_edl_connected", return_value=True), \
              patch("openstick.edl.flash_raw_emmc_via_edl", return_value=True) as mock_flash, \
              patch("openstick.network.wait_for_debian_boot", return_value="192.168.5.1"), \
+             patch("openstick.network.ensure_stick_led_test"), \
              patch("openstick.network.ensure_stick_led_test", return_value=True), \
              patch("openstick.network.get_stick_imei", return_value="868367079149880"), \
              patch("sys.stdout", io.StringIO()):
@@ -486,6 +492,7 @@ class TestMain(unittest.TestCase):
              patch("openstick.edl.is_edl_connected", return_value=True), \
              patch("openstick.edl.flash_raw_emmc_via_edl", return_value=True) as mock_flash, \
              patch("openstick.network.wait_for_debian_boot", return_value="192.168.5.1"), \
+             patch("openstick.network.ensure_stick_led_test"), \
              patch("openstick.network.ensure_stick_led_test", return_value=True), \
              patch("openstick.network.get_stick_imei", return_value="868367079149880"), \
              patch("sys.stdout", captured):
@@ -513,6 +520,7 @@ class TestMain(unittest.TestCase):
              patch("openstick.edl.is_edl_connected", return_value=True), \
              patch("openstick.edl.flash_raw_emmc_via_edl", return_value=True) as mock_flash, \
              patch("openstick.network.wait_for_debian_boot", return_value="192.168.5.1"), \
+             patch("openstick.network.ensure_stick_led_test"), \
              patch("openstick.network.ensure_stick_led_test", return_value=True), \
              patch("openstick.network.get_stick_imei", return_value="868367079149880"), \
              patch("sys.stdout", captured):

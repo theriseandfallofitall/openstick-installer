@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# These start with #! and only run on Linux and macOS with LF line endings
+*.sh text eol=lf
+*.command text eol=lf
+*.bat text eol=crlf
+main.py text eol=lf
+openstick/scripts/* text eol=lf

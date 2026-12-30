@@ -1,0 +1,54 @@
+#!/bin/sh
+# Build the small FAT drive the dongle shows to the computer it is plugged into.
+set -eu
+umask 077
+pw=$(cat /etc/openstick-desktop/password)
+url="http://192.168.5.1:6080/vnc.html?autoconnect=true&resize=scale#password=$pw"
+html_url=$(printf %s "$url" | sed 's/&/\&amp;/g')
+out=/var/lib/openstick-desktop/launcher.img
+mkdir -p "$(dirname "$out")"
+# On the same disk, so that the finished image replaces the old one in one step
+tmp=$(mktemp -d -p "$(dirname "$out")")
+trap 'rm -rf "$tmp"' EXIT
+
+cat > "$tmp/win" <<END
+@echo off
+echo Waiting for the dongle...
+for /l %%i in (1,1,30) do (
+  ping -n 1 -w 1000 192.168.5.1 >nul && goto open
+)
+echo The dongle did not answer on 192.168.5.1.
+pause
+exit /b 1
+:open
+start "" "$url"
+END
+sed 's/$/\r/' "$tmp/win" > "$tmp/Open Desktop (Windows).cmd"
+printf '#!/bin/sh\nopen "%s"\n' "$url" > "$tmp/Open Desktop (Mac).command"
+printf '#!/bin/sh\nxdg-open "%s"\n' "$url" > "$tmp/open-desktop-linux.sh"
+cat > "$tmp/Open Desktop (any computer).html" <<END
+<!DOCTYPE html><meta charset="utf-8"><title>OpenStick desktop</title>
+<meta http-equiv="refresh" content="0;url=$html_url">
+<p><a href="$html_url">Open the desktop</a></p>
+END
+cat > "$tmp/readme" <<END
+Double-click the "Open Desktop" file for your computer.
+It opens the dongle's desktop in your web browser.
+
+To have it open by itself on this computer, run "Open automatically".
+
+If nothing loads, wait 30 seconds after plugging in and try again.
+Anyone who can read this drive can open the desktop.
+END
+sed 's/$/\r/' "$tmp/readme" > "$tmp/README.txt"
+
+extra=/usr/local/lib/openstick-desktop/launcher
+sed 's/$/\r/' "$extra/Open automatically (Windows).cmd" > "$tmp/Open automatically (Windows).cmd"
+cp "$extra/openstick-autoopen.ps1" "$extra/open-automatically-linux.sh" "$tmp/"
+
+rm -f "$tmp/img"
+name=$(cat /etc/openstick-desktop/drive-name 2>/dev/null || echo OPENSTICK)
+mkfs.vfat -C -n "$name" "$tmp/img" 2048 >/dev/null
+mcopy -i "$tmp/img" "$tmp"/Open* "$tmp"/open* "$tmp/README.txt" ::
+sync "$tmp/img"
+mv "$tmp/img" "$out"

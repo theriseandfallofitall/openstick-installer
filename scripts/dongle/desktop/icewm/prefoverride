@@ -1,0 +1,6 @@
+# openstick-desktop: wallpaper and clock, on top of any theme
+DesktopBackgroundCenter=0
+DesktopBackgroundScaled=1
+DesktopBackgroundColor="rgb:19/18/19"
+DesktopBackgroundImage="/usr/local/lib/openstick-desktop/wallpapers/stick-stacked.png"
+TaskBarClockLeds=0

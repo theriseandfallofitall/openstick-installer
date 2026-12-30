@@ -1,5 +1,7 @@
 """Tests for Qualcomm EDL engine, GPT parsing, sanitization, and calibration injection."""
 
+import contextlib
+import sys
 import io
 import shutil
 import tempfile
@@ -7,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from openstick import edl
 from openstick.edl import (
     is_edl_connected,
     wait_for_edl,
@@ -502,6 +505,38 @@ class TestEdl(unittest.TestCase):
                 'SUBSYSTEMS=="usb", ATTRS{idVendor}=="05c6", ATTRS{idProduct}=="9008", MODE="0666"\n'
             )
             self.assertTrue(has_edl_udev_rules())
+
+    def test_parse_edl_percent(self):
+        line = "Progress: |####------| 42.3% Write (Sector 0x10 of 0x20, 01m:02s left) 7.50 MB/s"
+        self.assertEqual(edl.parse_edl_percent(line), 42.3)
+        self.assertIsNone(edl.parse_edl_percent("Done |----------| 0.0% Write"))
+        self.assertIsNone(edl.parse_edl_percent("Loading 50% of nothing"))
+
+    def test_format_edl_progress_fits_80_columns(self):
+        for percent, elapsed in ((0, 1), (0.4, 5), (42.3, 190), (99.9, 1800), (100, 480)):
+            text = "      [|] " + edl.format_edl_progress(percent, elapsed)
+            self.assertLess(len(text), 80)
+        self.assertIn("about 05:00 left", edl.format_edl_progress(50, 300))
+        self.assertNotIn("left", edl.format_edl_progress(0.4, 5))
+
+    def test_run_edl_command_shows_progress_bar(self):
+        """A stand-in for edl that redraws one line with carriage returns, as the real tool does."""
+        code = (
+            "import sys, time\n"
+            "for p in (10.0, 50.0, 60.0):\n"
+            "    sys.stdout.write('\\rProgress: |#| %s%% Write (Sector 0x1 of 0x2) 7 MB/s' % p)\n"
+            "    sys.stdout.flush(); time.sleep(0.5)\n"
+        )
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "fake_edl.py"
+            script.write_text(code, encoding="utf-8")
+            with patch("openstick.edl.check_edl_usb_permissions", return_value=True), \
+                 patch("openstick.edl.find_edl_runner", return_value=[sys.executable, str(script)]), \
+                 contextlib.redirect_stdout(out):
+                self.assertTrue(run_edl_command(["wf", "x.bin"]))
+        self.assertIn("50.0%", out.getvalue())
+        self.assertIn("left", out.getvalue())
 
 
 if __name__ == "__main__":
