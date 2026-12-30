@@ -397,10 +397,12 @@ def run_edl_command(
     timeout: int = 1800,
     runner: Optional[List[str]] = None,
     must_say: Optional[str] = None,
+    status: Optional[Tuple[str, float]] = None,
 ) -> bool:
     """Execute an arbitrary edl command with loader, eMMC memory flag, and PYTHONPATH configured.
 
     runner replaces the edl command itself. must_say is text without which it counts as failed.
+    status is (text, start time) of a job of several commands, shown instead of this command's own.
     """
     if dry_run:
         print(f"[DRY-RUN] Simulating EDL command: edl {' '.join(args)}")
@@ -443,15 +445,20 @@ def run_edl_command(
     start_time = time.time()
 
     def _edl_spinner() -> None:
-        if stop_event.wait(0.2):
+        # With status, draw at once so the line does not blink between commands
+        if not status and stop_event.wait(0.2):
             return
         frames = ["|", "/", "-", "\\"]
         idx = 0
         while not stop_event.is_set():
-            elapsed = time.time() - start_time
-            frame = frames[idx % len(frames)]
+            elapsed = time.time() - (status[1] if status else start_time)
+            frame = frames[int(elapsed * 5 if status else idx) % len(frames)]
             idx += 1
-            live.show(*_spinner_versions(frame, percent[0], elapsed))
+            if status:
+                text = f"[{frame}] {status[0]}, {_mm_ss(elapsed)} elapsed"
+                live.show(f"      {text}", text, f"{status[0]} {_mm_ss(elapsed)}")
+            else:
+                live.show(*_spinner_versions(frame, percent[0], elapsed))
             stop_event.wait(0.2)
 
     worker = threading.Thread(target=_edl_spinner, daemon=True)
@@ -574,7 +581,9 @@ def run_edl_command(
                 print(f"      {stripped}")
         return True
     else:
-        err_msg = res.stderr.strip() or res.stdout.strip()
+        # The fast flash's own reason, which edl's log would otherwise hide
+        reason = [line for line in combined_out.splitlines() if line.startswith("Error writing sectors")]
+        err_msg = "\n".join(reason) or res.stderr.strip() or res.stdout.strip()
         if (
             "NotImplementedError" in combined_out
             or "Operation not supported" in combined_out
@@ -1525,9 +1534,12 @@ def verify_flashed_image(image_path: Path, loader: Optional[Path] = None, sample
 
     print(f"[*] Verifying flash by reading back {len(regions)} regions...")
     with open(image_path, "rb") as img, tempfile.TemporaryDirectory() as tmp:
-        for start, count in regions:
+        began = time.time()
+        for number, (start, count) in enumerate(regions, 1):
             out = Path(tmp) / f"rb_{start}.bin"
-            if not run_edl_command(["rs", str(start), str(count), str(out)], loader=loader) or not out.exists():
+            status = (f"Checking {number} of {len(regions)}", began)
+            ok = run_edl_command(["rs", str(start), str(count), str(out)], loader=loader, status=status)
+            if not ok or not out.exists():
                 print(f"[-] Read-back of sectors {start}+{count} failed.", file=sys.stderr)
                 return False
             img.seek(start * SECTOR_SIZE)
@@ -1544,16 +1556,23 @@ def verify_flashed_image(image_path: Path, loader: Optional[Path] = None, sample
     return True
 
 
-def _flash_fast(image_path: Path, helper: List[str], loader: Optional[Path]) -> bool:
+def _flash_fast(
+    image_path: Path,
+    helper: List[str],
+    loader: Optional[Path],
+    regions: List[Tuple[int, int]],
+    names: List[str],
+) -> bool:
     """Write and read back only the parts of an image that hold something."""
-    regions, names = fast_flash.regions_to_write(image_path, parse_gpt_from_raw_image(image_path))
     size = sum(count for _, count in regions) * SECTOR_SIZE
     print(f"\n[*] Fast flash: {size / 1e6:.0f} of {image_path.stat().st_size / 1e6:.0f} MB, then checking all of it...")
-    print(f"    Empty space left as it is in: {', '.join(names) or 'nothing'}")
+    print(f"    Empty space left as it is in: {', '.join(names)}")
+    # Written and read back, at 1.5 MB/s or better
+    timeout = max(2400, 2 * size // 1_500_000)
     with tempfile.TemporaryDirectory() as tmp:
         plan = Path(tmp) / "plan.json"
         plan.write_text(json.dumps({"image": str(image_path.resolve()), "regions": regions}), encoding="utf-8")
-        if not run_edl_command(["wf", str(plan)], loader=loader, timeout=2400, runner=helper, must_say=edl_fast_helper.DONE):
+        if not run_edl_command(["wf", str(plan)], loader=loader, timeout=timeout, runner=helper, must_say=edl_fast_helper.DONE):
             return False
     print("[+] Every written sector was read back and matches the image.")
     return True
@@ -1635,7 +1654,12 @@ def flash_raw_emmc_via_edl(
     if fast and not dry_run and not helper:
         print("[!] A fast flash needs bkerler/edl in the edl/ folder, so this is a full flash.")
     if helper:
-        if not _flash_fast(image_path, helper, loader):
+        regions, names = fast_flash.regions_to_write(image_path, parse_gpt_from_raw_image(image_path))
+        if not names:
+            print("[!] A fast flash would leave nothing out of this image, so this is a full flash.")
+            helper = None
+    if helper:
+        if not _flash_fast(image_path, helper, loader, regions, names):
             print("[-] The fast flash failed. The stick is still in EDL mode:", file=sys.stderr)
             print("    try again, or use a full flash.", file=sys.stderr)
             return False

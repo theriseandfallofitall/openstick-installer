@@ -28,7 +28,7 @@ class FakeStick:
         self.write_succeeds = write_succeeds
         self.calls = []
 
-    def run_edl_command(self, args, loader=None, dry_run=False, timeout=1800):
+    def run_edl_command(self, args, loader=None, dry_run=False, timeout=1800, status=None):
         self.calls.append(args[0])
         if args[0] == "rs":
             start, count, out = int(args[1]), int(args[2]), Path(args[3])

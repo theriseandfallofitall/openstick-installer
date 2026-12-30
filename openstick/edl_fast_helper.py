@@ -8,12 +8,48 @@ new session for every part, which takes longer than writing it.
 import json
 import os
 import sys
+import time
 
 DONE = "All parts written and checked."
 CHUNK_SECTORS = 16 * 1024 * 1024 // 512
+STALL_SECONDS = 60
 
 
-def transfer(firehose, plan, report=print) -> bool:
+class Stalled(BaseException):
+    """The stick has gone quiet. Not an Exception: bkerler/edl would catch that and carry on."""
+
+
+def watch_usb(cdc, limit, heard) -> None:
+    """Raise Stalled from cdc's read or write after limit seconds without any data either way.
+
+    bkerler/edl's read loops repeat empty reads for ever if the stick stalls or is unplugged.
+    heard[0] is when data last moved.
+    """
+    read, write = cdc.read, cdc.write
+
+    def moved(ok):
+        if ok:
+            heard[0] = time.monotonic()
+        elif time.monotonic() - heard[0] > limit:
+            raise Stalled()
+
+    def watched_read(*args, **kwargs):
+        data = read(*args, **kwargs)
+        moved(data)
+        if not data:
+            time.sleep(0.05)  # an unplugged stick fails at once, and edl logs each failure
+        return data
+
+    def watched_write(data, *args, **kwargs):
+        result = write(data, *args, **kwargs)
+        if data:
+            moved(result is not False)
+        return result
+
+    cdc.read, cdc.write = watched_read, watched_write
+
+
+def transfer(firehose, plan, report=print, stall_seconds=STALL_SECONDS) -> bool:
     pieces = [
         (start + done, min(CHUNK_SECTORS, count - done))
         for start, count in plan["regions"]
@@ -21,6 +57,19 @@ def transfer(firehose, plan, report=print) -> bool:
     ]
     total = 2 * sum(count for _, count in pieces)
     finished = 0
+    heard = [time.monotonic()]
+    if hasattr(firehose, "cdc"):
+        watch_usb(firehose.cdc, stall_seconds, heard)
+    # A rejected <program> command still returns True, so what edl logs as an error counts too
+    errors = []
+    log_error = getattr(firehose, "error", None)
+
+    def note_error(*args):
+        errors.append(args)
+        if log_error:
+            log_error(*args)
+
+    firehose.error = note_error
     with open(plan["image"], "rb") as image:
         def content(start, count):
             image.seek(start * 512)
@@ -29,12 +78,21 @@ def transfer(firehose, plan, report=print) -> bool:
         for step in ("Write", "Check"):
             for start, count in pieces:
                 expected = content(start, count)
-                if step == "Write":
-                    ok = firehose.cmd_program_buffer(0, start, expected, display=False)
-                else:
-                    ok = bytes(firehose.cmd_read_buffer(0, start, count, display=False).data) == expected
+                heard[0] = time.monotonic()
+                errors.clear()
+                reason = ""
+                try:
+                    if step == "Write":
+                        ok = firehose.cmd_program_buffer(0, start, expected, display=False) and not errors
+                    else:
+                        # After a rejected read, .data is not bytes and so never equal
+                        ok = firehose.cmd_read_buffer(0, start, count, display=False).data == expected
+                except Stalled:
+                    ok, reason = False, f": no data from the stick for {stall_seconds:g} s, unplugged or stalled"
+                except Exception as err:
+                    ok, reason = False, f": {err!r}"
                 if not ok:
-                    report(f"Error writing sectors {start}+{count} ({step.lower()} failed)")
+                    report(f"Error writing sectors {start}+{count} ({step.lower()} failed{reason})")
                     return False
                 finished += count
                 report(f"Progress: {100 * finished / total:.1f}% {step}")

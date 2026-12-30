@@ -45,7 +45,7 @@ watch)
             if [ -n "$password" ]; then
                 n=0
                 until ping -c1 -W1 192.168.5.1 >/dev/null 2>&1 || [ "$n" -ge 30 ]; do n=$((n + 1)); sleep 1; done
-                xdg-open "http://192.168.5.1:6080/vnc.html?autoconnect=true&resize=remote#password=$password" || true
+                xdg-open "http://192.168.5.1:6080/vnc.html?autoconnect=true&resize=scale#password=$password" || true
             fi
         fi
         seen=$found
